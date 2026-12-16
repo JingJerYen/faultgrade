@@ -1,0 +1,51 @@
+# The example's configuration; doc/config.md has every field.
+
+[design]
+files = ["rtl/calc_alu.sv", "rtl/calc_mul.sv", "rtl/calc.sv", "rtl/dut.sv"]
+testbench = ["tb/tb.sv"]
+top = "tb"             # the module of the testbench
+module = "dut"         # the module of the design under test
+instance = "u_dut"     # where it is in the testbench
+
+[faults]
+chunk_signals = 12     # a small design: a few simulators are enough to show how it goes
+
+# What a fault is counted under in the tables: the first prefix that matches.
+[[faults.unit]]
+name = "alu"
+prefix = ["u_dut.u_calc.u_alu."]
+
+[[faults.unit]]
+name = "multiplier"
+prefix = ["u_dut.u_calc.u_mul."]
+
+[[faults.unit]]
+name = "registers"
+prefix = ["u_dut.u_calc.regs_q"]
+
+[[faults.unit]]
+name = "control"
+prefix = ["u_dut."]
+
+[gate]
+chunk_sites = 512
+
+# The rows of the FMEDA workbook.
+[[gate.part]]
+name = "ALU"
+function = "sums, logic, shifts"
+prefix = ["u_dut.u_calc.u_alu."]
+
+[[gate.part]]
+name = "multiplier"
+function = "one partial product per cycle"
+prefix = ["u_dut.u_calc.u_mul."]
+
+[[gate.part]]
+name = "registers, control"
+function = "the four registers, commands and answers"
+prefix = ["u_dut."]
+
+[fmeda]
+title = "the example of faultgrade"
+safe_if = "saturate_i stays 0, as rtl/dut.sv has it."

@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "faultgrade"
+description = "Stuck-at fault campaigns for self-tests, on the RTL and on a gate netlist"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = ["pyslang>=11"]
+dynamic = ["version"]
+
+[project.optional-dependencies]
+fmeda = ["openpyxl>=3.1"]
+
+[project.scripts]
+faultgrade = "faultgrade.__main__:main"
+
+[project.urls]
+Source = "https://github.com/JingJerYen/faultgrade"
+
+[tool.setuptools]
+packages = ["faultgrade", "faultgrade.gate", "faultgrade.sim"]
+
+[tool.setuptools.package-data]
+"faultgrade.sim" = ["*.cpp", "*.sv"]
+
+[tool.setuptools.dynamic]
+version = { attr = "faultgrade.__version__" }
