@@ -23,9 +23,7 @@ the testbench applies. What faultgrade needs from a project is
 - a configuration file ([doc/config.md](doc/config.md)).
 
 [ibex-stl](https://github.com/JingJerYen/ibex-stl), a self-test library for the
-Ibex RISC-V core, is measured with it. This was a part of that project first.
-
-Neither the tool nor its figures have been assessed or certified by anybody.
+Ibex RISC-V core, is measured with it.
 
 ## What you need
 
