@@ -55,7 +55,8 @@ simulator whose sources and options have not changed is left as it is.
 
 ## A campaign
 
-`faultgrade run <program>` does three things, and stores what each fault did.
+`faultgrade run <program>` does three things, then classifies each run
+and stores the result.
 
 ![A campaign](img/campaign.svg)
 
