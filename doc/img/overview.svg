@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="320" viewBox="0 0 880 320" role="img">
+<title>faultgrade: the RTL flow and the gate-level flow</title>
+<style>
+text{font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif}
+.th{font-size:14px;font-weight:600}
+.ts{font-size:12px}
+.cap{font-size:12px;fill:#5E5E5E}
+.mono{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:13px;fill:#2C2C2C}
+</style>
+<defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#5E5E5E" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<rect width="880" height="320" fill="#FFFFFF"/>
+
+<text class="cap" x="164" y="34" text-anchor="start" dominant-baseline="central" fill="#5E5E5E">RTL flow: a fault is one bit of a signal</text>
+<rect x="20" y="48" width="120" height="56" rx="8" fill="#F3F3F3" stroke="#5E5E5E" stroke-width="1"/>
+<text class="th" x="80.0" y="67.0" text-anchor="middle" dominant-baseline="central" fill="#2C2C2C">Your project</text>
+<text class="ts" x="80.0" y="87.0" text-anchor="middle" dominant-baseline="central" fill="#5E5E5E">RTL, testbench</text>
+<rect x="164" y="48" width="120" height="56" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="1"/>
+<text class="th" x="224.0" y="67.0" text-anchor="middle" dominant-baseline="central" fill="#3C3489">faults</text>
+<text class="ts" x="224.0" y="87.0" text-anchor="middle" dominant-baseline="central" fill="#534AB7">every signal bit</text>
+<rect x="308" y="48" width="120" height="56" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="1"/>
+<text class="th" x="368.0" y="67.0" text-anchor="middle" dominant-baseline="central" fill="#3C3489">build</text>
+<text class="ts" x="368.0" y="87.0" text-anchor="middle" dominant-baseline="central" fill="#534AB7">Verilator models</text>
+<rect x="452" y="48" width="120" height="56" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="1"/>
+<text class="th" x="512.0" y="67.0" text-anchor="middle" dominant-baseline="central" fill="#3C3489">run</text>
+<text class="ts" x="512.0" y="87.0" text-anchor="middle" dominant-baseline="central" fill="#534AB7">a sim per fault</text>
+<rect x="596" y="48" width="120" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text class="th" x="656.0" y="67.0" text-anchor="middle" dominant-baseline="central" fill="#085041">report</text>
+<text class="ts" x="656.0" y="87.0" text-anchor="middle" dominant-baseline="central" fill="#0F6E56">coverage by unit</text>
+<path d="M140 76.0 L162 76.0" fill="none" stroke="#5E5E5E" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M284 76.0 L306 76.0" fill="none" stroke="#5E5E5E" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M428 76.0 L450 76.0" fill="none" stroke="#5E5E5E" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M572 76.0 L594 76.0" fill="none" stroke="#5E5E5E" stroke-width="1.2" marker-end="url(#a)"/>
+<rect x="164" y="136" width="120" height="56" rx="8" fill="#F3F3F3" stroke="#5E5E5E" stroke-width="1" stroke-dasharray="5 4"/>
+<text class="th" x="224.0" y="155.0" text-anchor="middle" dominant-baseline="central" fill="#2C2C2C">waive</text>
+<text class="ts" x="224.0" y="175.0" text-anchor="middle" dominant-baseline="central" fill="#5E5E5E">optional, Yosys</text>
+<path d="M224.0 104 L224.0 134" fill="none" stroke="#5E5E5E" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M284 164.0 L656.0 164.0 L656.0 106" fill="none" stroke="#5E5E5E" stroke-width="1.2" stroke-dasharray="5 4" marker-end="url(#a)"/>
+<text class="cap" x="164" y="222" text-anchor="start" dominant-baseline="central" fill="#5E5E5E">Gate flow, optional: a fault is one pin of a cell</text>
+<rect x="20" y="236" width="120" height="56" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="1"/>
+<text class="th" x="80.0" y="255.0" text-anchor="middle" dominant-baseline="central" fill="#3C3489">gate netlist</text>
+<text class="ts" x="80.0" y="275.0" text-anchor="middle" dominant-baseline="central" fill="#534AB7">Yosys synthesis</text>
+<rect x="164" y="236" width="120" height="56" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="1"/>
+<text class="th" x="224.0" y="255.0" text-anchor="middle" dominant-baseline="central" fill="#3C3489">gate faults</text>
+<text class="ts" x="224.0" y="275.0" text-anchor="middle" dominant-baseline="central" fill="#534AB7">every cell pin</text>
+<rect x="308" y="236" width="120" height="56" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="1"/>
+<text class="th" x="368.0" y="255.0" text-anchor="middle" dominant-baseline="central" fill="#3C3489">gate build</text>
+<text class="ts" x="368.0" y="275.0" text-anchor="middle" dominant-baseline="central" fill="#534AB7">Verilator models</text>
+<rect x="452" y="236" width="120" height="56" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="1"/>
+<text class="th" x="512.0" y="255.0" text-anchor="middle" dominant-baseline="central" fill="#3C3489">gate run</text>
+<text class="ts" x="512.0" y="275.0" text-anchor="middle" dominant-baseline="central" fill="#534AB7">a sim per fault</text>
+<rect x="596" y="236" width="120" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text class="th" x="656.0" y="255.0" text-anchor="middle" dominant-baseline="central" fill="#085041">gate report</text>
+<text class="ts" x="656.0" y="275.0" text-anchor="middle" dominant-baseline="central" fill="#0F6E56">by instance</text>
+<rect x="740" y="236" width="120" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
+<text class="th" x="800.0" y="255.0" text-anchor="middle" dominant-baseline="central" fill="#085041">gate fmeda</text>
+<text class="ts" x="800.0" y="275.0" text-anchor="middle" dominant-baseline="central" fill="#0F6E56">a workbook</text>
+<path d="M140 264.0 L162 264.0" fill="none" stroke="#5E5E5E" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M284 264.0 L306 264.0" fill="none" stroke="#5E5E5E" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M428 264.0 L450 264.0" fill="none" stroke="#5E5E5E" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M572 264.0 L594 264.0" fill="none" stroke="#5E5E5E" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M716 264.0 L738 264.0" fill="none" stroke="#5E5E5E" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M80.0 104 L80.0 234" fill="none" stroke="#5E5E5E" stroke-width="1.2" marker-end="url(#a)"/>
+</svg>

@@ -5,6 +5,14 @@ reports. Everything else is done by the main program every simulator has,
 `faultgrade/sim/driver.cpp`: clock and reset, the fault, the comparison with
 the fault-free run. No C++ is written for a project.
 
+![What the driver does and what the testbench does](img/simulator.svg)
+
+The driver gives the testbench its clock and reset, and forces the fault
+straight into the design through VPI. The testbench gives back `obs_o` every
+cycle and reports how the self-test goes by calling the functions of
+`faultgrade_pkg`. The driver prints all of it as `FG` lines, which the campaign
+reads.
+
 [example/tb/tb.sv](../example/tb/tb.sv) is a complete one.
 
 ## The ports
@@ -72,6 +80,15 @@ from a clocked block, at the rising edge of `clk_i`:
 | `StatusFail` | it found something; ends the run |
 | `StatusTrap` | the design raised an error itself, such as an unexpected trap; ends the run |
 
+In every cycle the driver first changes what changes between the edges, with
+the clock low, and then raises it:
+
+![One clock cycle](img/cycle.svg)
+
+A report made at a rising edge therefore takes effect in the cycle after: the
+fault goes in one cycle after `StatusInject`, and the cycle of a pass or a
+failure is the last one of the run.
+
 A run needs `StatusInject` and one of the others. The tests and their results
 are optional; without them there is no table by test, and no
 [monitor](#the-monitor).
@@ -114,6 +131,10 @@ FG END cycle=194 result=FAIL test=3 value=0xfac2f27d monitor=value obs_hash=0xa8
 
 `result` is `PASS`, `FAIL`, `TRAP`, `TIMEOUT` (the cycle limit was reached),
 `BADSTATUS`, or `STOPPED` (the run ended without a status).
+
+The same run, cycle by cycle:
+
+![The run above on a time line](img/run.svg)
 
 ## The monitor
 

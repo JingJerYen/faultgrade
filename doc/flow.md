@@ -55,7 +55,9 @@ simulator whose sources and options have not changed is left as it is.
 
 ## A campaign
 
-`faultgrade run <program>` does three things.
+`faultgrade run <program>` does three things, and stores what each fault did.
+
+![A campaign](img/campaign.svg)
 
 1. **The fault-free run.** The program is run on `golden`. It has to pass. Its
    length sets the cycle limit for the faulty runs, `hang_factor` times as

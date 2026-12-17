@@ -1,5 +1,7 @@
 # faultgrade
 
+<img src="doc/img/logo.svg" alt="" width="96" align="right">
+
 Measures how many stuck-at faults a self-test detects. Every fault is injected
 in simulation, one at a time, and the outcome recorded; the report says what
 share was noticed, by which mechanism, and which part of the design the rest
@@ -66,6 +68,8 @@ It is also a start for a project of your own: `faultgrade.toml` and
 `tb/tb.sv` are all it takes.
 
 ## The steps
+
+![The steps of the two flows](doc/img/overview.svg)
 
 In the directory of the project's `faultgrade.toml`:
 

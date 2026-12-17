@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="250" viewBox="0 0 680 250" role="img">
+<title>How a pin of the netlist is made to stick</title>
+<style>
+text{font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif}
+.th{font-size:14px;font-weight:600}
+.ts{font-size:12px}
+.cap{font-size:12px;fill:#5E5E5E}
+.mono{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:13px;fill:#2C2C2C}
+</style>
+<defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#5E5E5E" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<rect width="680" height="250" fill="#FFFFFF"/>
+
+<text class="mono" x="340" y="36" text-anchor="middle" dominant-baseline="central" fill="#2C2C2C">pin = (net | sa1[i]) &amp; sa0_n[i]</text>
+<rect x="40" y="80" width="130" height="56" rx="8" fill="#F3F3F3" stroke="#5E5E5E" stroke-width="1"/>
+<text class="th" x="105.0" y="99.0" text-anchor="middle" dominant-baseline="central" fill="#2C2C2C">Driving cell</text>
+<text class="ts" x="105.0" y="119.0" text-anchor="middle" dominant-baseline="central" fill="#5E5E5E">its output net</text>
+<rect x="240" y="84" width="70" height="48" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="1"/>
+<text class="th" x="275.0" y="108.0" text-anchor="middle" dominant-baseline="central" fill="#3C3489">OR</text>
+<rect x="380" y="84" width="70" height="48" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="1"/>
+<text class="th" x="415.0" y="108.0" text-anchor="middle" dominant-baseline="central" fill="#3C3489">AND</text>
+<rect x="520" y="80" width="130" height="56" rx="8" fill="#F3F3F3" stroke="#5E5E5E" stroke-width="1"/>
+<text class="th" x="585.0" y="99.0" text-anchor="middle" dominant-baseline="central" fill="#2C2C2C">Next cell</text>
+<text class="ts" x="585.0" y="119.0" text-anchor="middle" dominant-baseline="central" fill="#5E5E5E">the pin</text>
+<path d="M170 108 L238 108" fill="none" stroke="#5E5E5E" stroke-width="1.2" marker-end="url(#a)"/>
+<text class="ts" x="204" y="98" text-anchor="middle" dominant-baseline="central" fill="#2C2C2C">net</text>
+<path d="M310 108 L378 108" fill="none" stroke="#5E5E5E" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M450 108 L518 108" fill="none" stroke="#5E5E5E" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M275 180 L275 134" fill="none" stroke="#5E5E5E" stroke-width="1.2" marker-end="url(#a)"/>
+<path d="M415 180 L415 134" fill="none" stroke="#5E5E5E" stroke-width="1.2" marker-end="url(#a)"/>
+<text class="ts" x="275" y="194" text-anchor="middle" dominant-baseline="central" fill="#2C2C2C">sa1[i], normally 0</text>
+<text class="ts" x="415" y="194" text-anchor="middle" dominant-baseline="central" fill="#2C2C2C">sa0_n[i], normally 1</text>
+<text class="cap" x="340" y="228" text-anchor="middle" dominant-baseline="central" fill="#2C2C2C">Force sa1[i] to 1: stuck at 1. Force sa0_n[i] to 0: stuck at 0.</text>
+</svg>

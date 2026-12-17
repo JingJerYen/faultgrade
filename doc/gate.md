@@ -163,6 +163,9 @@ and each of those pins is wired as
 ```
 
 so the pin is at 1 while `sa1[i]` is 1, and at 0 while `sa0_n[i]` is 0.
+
+![A pin wired so that it can be made to stick](img/gate-pin.svg)
+
 Nothing in the design drives the vectors. They are forceable, and a fault is
 injected by forcing one bit of one of them: the simulator does for a pin exactly
 what it does for a signal of the RTL, at the same moment of the run, and
