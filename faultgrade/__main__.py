@@ -63,10 +63,6 @@ def _run_options(p):
 _STEPS = {"rtl": ("faults", "waive", "build", "campaign", "report"),
           "gate": ("netlist", "faults", "build", "campaign", "report", "fmeda")}
 _FLOW_NAME = {"rtl": "RTL flow", "gate": "gate-level flow"}
-# Commands that were there before the two flows were commands of their own.
-_MOVED = {"run": "faultgrade rtl [program]", "faults": "faultgrade rtl faults",
-          "waive": "faultgrade rtl waive", "build": "faultgrade rtl build",
-          "campaign": "faultgrade rtl campaign", "report": "faultgrade rtl report"}
 
 
 def _build_options(p):
@@ -84,8 +80,6 @@ class _Parser(argparse.ArgumentParser):
         import re
         m = re.search(r"invalid choice: '([^']*)'", message)
         if m and self.prog == "faultgrade":
-            if m[1] in _MOVED:
-                self.exit(2, f"faultgrade: `{m[1]}` is now `{_MOVED[m[1]]}`\n")
             self.exit(2, f"faultgrade: there is no command '{m[1]}'\n\n{_OVERVIEW}\n")
         flow = self.prog.split()[-1]
         if m and flow in _STEPS:

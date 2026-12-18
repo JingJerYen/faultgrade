@@ -137,9 +137,6 @@ class Config:
         return "other"
 
 
-# Fields that have been renamed: old name -> new one.
-_RENAMED = {("faults", "chunk_signals"): "group_signals", ("gate", "chunk_sites"): "group_sites"}
-
 _FIELDS = {
     "design": {"flist", "files", "testbench", "top", "module", "instance", "scope", "defines",
                "verilator_flags", "rewrite"},
@@ -162,9 +159,6 @@ def load(path: Path, build: Path | None = None, defines: list[str] | None = None
             raise RuntimeError(f"{path}: {e}") from None
     # A misspelt field would otherwise be a default nobody asked for.
     for section, fields in raw.items():
-        for k in fields:
-            if new := _RENAMED.get((section, k)):
-                raise RuntimeError(f"{path}: `{k}` in [{section}] is called `{new}` now")
         unknown = ([f"[{section}]"] if section not in _FIELDS else
                    [f"{k} in [{section}]" for k in fields if k not in _FIELDS[section]])
         if unknown:
