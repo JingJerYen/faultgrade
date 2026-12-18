@@ -49,6 +49,31 @@ def program_args(program: Path | None) -> list[str]:
     return [f"+program={program.resolve()}"] if program else []
 
 
+_READS_PROGRAM = re.compile(r'\$(value|test)\$plusargs\s*\(\s*"program=')
+
+
+def reads_program(cfg: Config) -> Path | None:
+    """The file of the testbench that reads +program=, if one does."""
+    for f in cfg.testbench:
+        try:
+            if _READS_PROGRAM.search(f.read_text(errors="replace")):
+                return f
+        except OSError:
+            pass
+    return None
+
+
+def how_to_give(command: str = "faultgrade run") -> str:
+    return (f"usage: {command} <program>\n"
+            f"   or: programs = [\"<program>\"] in [campaign] of faultgrade.toml")
+
+
+def _said(out: str, err: str | None) -> str:
+    lines = out.rstrip().splitlines()[-20:]
+    return (f"The simulator ended with {err or 'no pass'}:\n" +
+            "\n".join(f"    {line}" for line in lines))
+
+
 def parse_line(out: str, event: str) -> dict[str, str] | None:
     """The key=value fields of the last `FG <event>` line, or None."""
     found = None
@@ -105,14 +130,13 @@ def golden_run(cfg: Config, program: Path | None, out_dir: Path) -> Golden:
                      "--obs-out", str(obs)], cfg.wall_timeout)
     end = parse_line(out, "END")
     if err or not end or end.get("result") != "PASS":
-        what = "the program does" if program else \
-            "the testbench, given no program, does"
-        hint = "" if program else \
-            ("\nIf the testbench reads a program, give it, or list it as `programs` in "
-             "[campaign] of the configuration.")
-        raise RuntimeError(f"{what} not pass on the simulator without faults "
-                           f"({err or 'result ' + (end or {}).get('result', 'none')}):\n"
-                           f"{out}{hint}")
+        if end and not err:
+            err = f"result {end.get('result')}"
+        if program:
+            raise RuntimeError(f"{program.name} does not pass on the simulator without "
+                               f"faults.\n{_said(out, err)}")
+        raise RuntimeError(f"the testbench does not pass without a program.\n"
+                           f"{how_to_give()}\n{_said(out, err)}")
     cycles = int(end["cycle"])
     reports = [(int(c), int(t)) for c, t in
                re.findall(r"^FG TEST cycle=(\d+) test=(\d+)", out, re.M)]
@@ -245,7 +269,11 @@ def run(cfg: Config, program: Path | None, name: str, jobs: int, only_chunks: li
               f"{ui.shown(out_dir)}")
 
     ui.begin(label(1, "Golden run"), indent)
-    golden = golden_run(cfg, program, out_dir)
+    try:
+        golden = golden_run(cfg, program, out_dir)
+    except RuntimeError:
+        ui.end("FAILED")
+        raise
     ui.end(f"PASS in {golden.cycles} cycles; hang limit {golden.max_cycles} cycles")
     if golden.monitor:
         ui.note(f"monitor: {len(golden.tests)} test{'s' * (len(golden.tests) != 1)}, "

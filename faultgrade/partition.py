@@ -92,7 +92,12 @@ def write(chunks: list[Chunk], cfg: Config) -> Path:
 
 
 def read_manifest(cfg: Config) -> list[dict]:
-    with open(cfg.faults_dir / "manifest.json") as f:
+    path = cfg.faults_dir / "manifest.json"
+    if not path.exists():
+        gate = "gate " if cfg.faults_dir.parent.name == "gate" else ""
+        raise RuntimeError(f"there is no fault list yet; `faultgrade {gate}faults` makes it, "
+                           f"or `faultgrade run{' --gate' if gate else ''}` every step")
+    with open(path) as f:
         return json.load(f)["chunks"]
 
 

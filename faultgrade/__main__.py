@@ -43,7 +43,16 @@ def _programs(cfg, args) -> tuple[list[tuple[Path | None, str]], bool]:
         return [(None, args.name)], False
     if not cfg.programs:
         # A testbench that reads no program.
-        from .campaign import NO_PROGRAM
+        from .campaign import NO_PROGRAM, how_to_give, reads_program
+        gate_cmd = getattr(args, "gate_cmd", None)
+        command = {"run": "faultgrade run" + (" --gate" if getattr(args, "gate", False) else ""),
+                   "campaign": "faultgrade campaign"}.get(args.cmd)
+        if args.cmd == "gate" and gate_cmd == "campaign":
+            command = "faultgrade gate campaign"
+        if command and (where := reads_program(cfg)):
+            from .ui import shown
+            raise RuntimeError(f"no program given; {shown(where)} reads +program=.\n"
+                               f"{how_to_give(command)}")
         return [(None, args.name or NO_PROGRAM)], False
     if args.name:
         if len(cfg.programs) > 1:
