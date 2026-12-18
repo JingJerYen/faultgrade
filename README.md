@@ -73,7 +73,7 @@ make -C example gate YOSYS=<path>     # 6,478 faults
 writes both for a design:
 
 ```sh
-faultgrade init --top <module> <files of the design>   # or -f <file list>
+faultgrade init rtl/*.sv     # the design's files, or -f a file list
 faultgrade run
 ```
 
@@ -83,7 +83,8 @@ once, with a coverage of about 0. The self-test is what then takes the place of
 that part; [doc/testbench.md](doc/testbench.md) says what a testbench needs,
 and [example/tb/tb.sv](example/tb/tb.sv) is a complete one.
 
-`init` finds the clock and the reset by their names (`--clock`, `--reset`
+The design is the module that no other one contains; `--top` names it if there
+are several. `init` finds the clock and the reset by their names (`--clock`, `--reset`
 otherwise; `--reset none` for a design without one), and makes a unit of each
 instance at the first level below the top that has more than one. A design
 with an interface or an inout port needs a module around it with plain ports.

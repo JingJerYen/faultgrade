@@ -53,18 +53,20 @@ class Port:
     role: str = ""    # clock | reset | extra clock | extra reset | data
 
 
-def _elaborate(src: sources.Sources, top: str, extra: list[str]):
+def _elaborate(src: sources.Sources, top: str | None, check: bool = True):
+    """The design elaborated from `top`, or from every module no other one
+    contains; errors are raised only if `check`."""
     import pyslang as ps
     with tempfile.TemporaryDirectory() as tmp:
         flist = src.as_verilator().write(Path(tmp) / "design.f")
         driver = ps.driver.Driver()
         driver.addStandardArgs()
-        args = ["slang", "-f", str(flist), *extra, "--top", top, "-Wno-everything"]
+        args = ["slang", "-f", str(flist), *(["--top", top] if top else []), "-Wno-everything"]
         if not (driver.parseCommandLine(" ".join(args)) and driver.processOptions()
                 and driver.parseAllSources()):
             raise RuntimeError("pyslang could not read the design")
         comp = driver.createCompilation()
-        errors = [d for d in comp.getAllDiagnostics() if d.isError()]
+        errors = [d for d in comp.getAllDiagnostics() if d.isError()] if check else []
         if errors:
             text = ps.DiagnosticEngine.reportAll(driver.sourceManager, errors)
             if "interface port" in text:
@@ -319,7 +321,8 @@ def main(args) -> int:
         if not f.is_file():
             raise RuntimeError(f"there is no file {f}")
 
-    comp = _elaborate(src, args.top, [])
+    args.top = _which_top(src, args)
+    comp = _elaborate(src, args.top)
     top = next(i for i in comp.getRoot().topInstances if i.name == args.top)
     ports = _ports(top)
     if not any(p.output for p in ports):
@@ -382,6 +385,37 @@ def main(args) -> int:
     print("Next: faultgrade run   tries the whole flow; then write the self-test in "
           f"{_rel(tb_path, Path.cwd())}")
     return 0
+
+
+def _which_top(src: sources.Sources, args) -> str:
+    """The module of the design: the one given, else the one no other module
+    contains. If that is not clear, the error says what to type."""
+    comp = _elaborate(src, None, check=False)
+    modules = sorted(d.name for d in comp.getDefinitions()
+                     if str(getattr(d, "definitionKind", "Module")).endswith("Module"))
+    tops = [i.name for i in comp.getRoot().topInstances]
+    if args.top in modules:
+        return args.top
+    if not modules:
+        raise RuntimeError("there is no module in the files given")
+    if not args.top and len(tops) == 1:
+        return tops[0]
+    given = " ".join([*(["-f", str(args.flist)] if args.flist else []),
+                      *(str(f) for f in args.files)])
+    pick = tops[0] if tops else modules[0]
+    usage = f"\n\n    faultgrade init --top {pick} {given}"
+    if args.top:
+        found = (f"its top module is {pick}" if len(tops) == 1
+                 else f"modules that no other one contains: {', '.join(tops)}")
+        return _fail(f"there is no module {args.top} in the design; {found}. --top is the "
+                     f"module of the design, not of a testbench: init writes the "
+                     f"testbench.{usage}")
+    return _fail(f"which module is the design: {', '.join(tops)} are each inside no other "
+                 f"one.{usage}")
+
+
+def _fail(text: str) -> str:
+    raise RuntimeError(text)
 
 
 def _rel(path: Path, to: Path) -> str:
