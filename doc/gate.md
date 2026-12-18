@@ -204,18 +204,16 @@ run is judged by the program and by the monitor.
 comes the table by instance:
 
 ```
-By instance of the RTL hierarchy
-instance                                  cells flops  cells %  faults  waived   cov %  kept %  monitor %
+By instance of the RTL hierarchy; cells %: its share of all cells
+instance              cells  flops  cells %  faults  waived    kept  detected       %
 ```
 
 | column | |
 | --- | --- |
 | `cells`, `flops` | the cells of the instance itself, without the instances below it; flops and latches among them |
 | `cells %` | its share of all cells of the design |
-| `faults`, `waived` | two per pin; those the analysis found without effect |
-| `cov %` | detected by the program, of all its faults |
-| `kept %` | the same, without the waived faults |
-| `monitor %` | detected by the monitor outside the design, of all its faults |
+| `faults`, `waived`, `kept` | two per pin; those the analysis found without effect; the rest |
+| `detected`, `%` | detected by the program, of `kept`, as in the table by unit |
 
 `--blocks-csv <file>` writes the table as CSV.
 
@@ -227,12 +225,12 @@ writes a workbook that goes on from here, see [fmeda.md](fmeda.md).
 
 ### Which figure to take
 
-The report gives coverage without the waived faults, and the total over all
-faults in the line below it. The first is the one to take for the diagnostic coverage (DC) of the self-test for
-permanent faults: of the faults not shown to be without effect, how many are
-detected. A fault that is neither waived nor detected counts against it,
-whether or not it could do harm. It rests on what the project ties off staying
-so in the system; the total over all faults needs no analysis.
+The report gives coverage without the waived faults. It is the one to take
+for the diagnostic coverage (DC) of the self-test for permanent faults: of the
+faults not shown to be without effect, how many are detected. A fault that is
+neither waived nor detected counts against it, whether or not it could do
+harm. It rests on what the project ties off staying so in the system; the
+coverage over every fault, `detected` of `faults`, needs no analysis.
 
 Neither is a single-point fault metric (SPFM). That is a figure of a whole
 hardware element: it weighs faults by their failure rates and counts every

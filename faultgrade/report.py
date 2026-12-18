@@ -3,26 +3,25 @@
 # SPDX-License-Identifier: Apache-2.0
 """Coverage of one campaign, by unit.
 
-Detection is reported by mechanism, because the mechanisms are not worth the
-same: a signature mismatch is the self-test's own doing, a trap needs a handler
-that reports it, and a hang needs a watchdog outside the design. So does a run
-that ends without a readable result: it counts as detected because the system
-is assumed to take anything but a correct pass, in time, for a failure.
+The coverage is over the faults that are not waived: those the analysis
+(waive.py) did not show to be without effect. Waived faults are injected like
+any other; one that does anything but pass silently contradicts the analysis
+and is listed.
 
-Coverage is given twice: over every fault, and over the faults left after
-taking out the ones the analysis found to have no effect (waive.py). Waived
-faults are injected like any other. One that does anything but pass silently
-contradicts the analysis and is listed.
+What a run counts as detected: a signature mismatch, a trap, a hang, or an end
+without a readable result, which counts because the system is assumed to take
+anything but a correct pass, in time, for a failure. The report gives how many
+of each in one line. Of the faults missed, those that made the design's
+outputs differ from the fault-free run are listed: they reached the world
+around the design undetected.
 
 A fault without a result (not run, simulation error, could not be injected)
-stays in the denominator and counts as not detected, so that a campaign that
-went wrong in part can only understate the coverage. The report says so at the
-top and fails.
+counts as not detected, so that a campaign that went wrong in part can only
+understate the coverage. The report says so at the top and fails.
 
-All of that is the run as the program judged it. The simulator judges every
-run a second time, as a monitor outside the design would that is sent every
-test's result (sim/driver.cpp). What that monitor detects is a table of its own,
-with the faults only it detects broken down by the rule that caught them.
+The simulator judges every run a second time, as a monitor outside the design
+would that is sent every test's result (sim/driver.cpp). The report says in a
+line whether that monitor detects more than the program, and by which rules.
 """
 
 from __future__ import annotations
@@ -36,10 +35,6 @@ from .campaign import campaign_db
 from .config import Config
 from .partition import chunk_of, read_manifest
 
-_COLS = [("sig", db.DETECTED_SIGNATURE), ("trap", db.DETECTED_TRAP), ("hang", db.DETECTED_HANG),
-         ("abnormal", db.ABNORMAL_END), ("observed", db.UNDETECTED_OBSERVED),
-         ("silent", db.UNDETECTED_SILENT)]
-_RUN = [o for _, o in _COLS]
 # Why a fault has no result. "not_run" is not in the database: it is a fault
 # without a row.
 _NO_RESULT = [("not_run", "not run"), (db.SIM_ERROR, "simulation error"),
@@ -54,13 +49,6 @@ def _pct(n: int, d: int) -> str:
     return f"{100 * n / d:.2f}" if d else "-"
 
 
-def _detected(c: Counter) -> tuple[int, int, int, int]:
-    sig = c[db.DETECTED_SIGNATURE]
-    trap = sig + c[db.DETECTED_TRAP]
-    hang = trap + c[db.DETECTED_HANG]
-    return sig, trap, hang, hang + c[db.ABNORMAL_END]
-
-
 # The monitor's rules, in the order the report lists them.
 _RULES = [
     ("count", "the program reported a pass before every test had reported"),
@@ -71,79 +59,87 @@ _RULES = [
 ]
 
 
-def _monitor(con, units: list[str], window: tuple[int, int]) -> None:
-    """The second judgement of every run: by the monitor outside the design."""
-    by_unit: dict[str, Counter] = {}
+def _counts(cfg: Config, con) -> tuple[list[str], dict[str, Counter]]:
+    """Per unit: faults, waived, kept, detected, missed, observed, no result,
+    and how the kept ones were detected. Units in the order of the
+    configuration, those it does not name after them."""
+    per: dict[str, Counter] = {}
+    for unit, outcome, reason, n in con.execute(
+            "SELECT unit_of(f.signal), r.outcome, w.reason, COUNT(*) FROM fault f "
+            "LEFT JOIN result r ON r.fault_id = f.id LEFT JOIN waive w ON w.fault_id = f.id "
+            "GROUP BY 1, 2, 3"):
+        c = per.setdefault(unit, Counter())
+        c["faults"] += n
+        if reason:
+            c["waived"] += n
+            c[f"waived {reason}"] += n
+            continue
+        c["kept"] += n
+        if outcome in db.DETECTED:
+            c["detected"] += n
+            c[outcome] += n
+        else:
+            c["missed"] += n
+            c["observed"] += n * (outcome == db.UNDETECTED_OBSERVED)
+            c["no result"] += n * (outcome is None or outcome in (db.SIM_ERROR,
+                                                                   db.NOT_INJECTABLE))
+            c[outcome or "not_run"] += n
+    units = [u.name for u in cfg.units if u.name in per]
+    units += [u for u in per if u not in units]
+    return units, per
+
+
+def _headline(t: Counter) -> str:
+    """The coverage and what it is of; the report puts "Coverage" before it."""
+    text = f"{_pct(t['detected'], t['kept'])} %: {t['detected']} of {t['kept']} faults detected"
+    return text + (f" ({t['faults']} in all, {t['waived']} waived)" if t["waived"] else "")
+
+
+# How a detected fault was detected, as the report names it.
+_HOW = [(db.DETECTED_SIGNATURE, "signature"), (db.DETECTED_TRAP, "trap"),
+        (db.DETECTED_HANG, "hang"), (db.ABNORMAL_END, "abnormal end")]
+
+
+def _monitor(con, window: tuple[int, int], detected: int) -> list[str]:
+    """The second judgement of every run, by the monitor outside the design, in
+    a line; more if it does not agree with the program."""
     only: Counter = Counter()   # rule -> faults the monitor detects and the program does not
-    for unit, outcome, verdict, n in con.execute(
-            "SELECT unit_of(f.signal), r.outcome, r.monitor, COUNT(*) FROM fault f "
-            "LEFT JOIN result r ON r.fault_id = f.id GROUP BY 1, 2, 3"):
+    lost = 0
+    for outcome, verdict, n in con.execute(
+            "SELECT r.outcome, r.monitor, COUNT(*) FROM fault f "
+            "JOIN result r ON r.fault_id = f.id LEFT JOIN waive w ON w.fault_id = f.id "
+            "WHERE w.reason IS NULL GROUP BY 1, 2"):
         program = outcome in db.DETECTED
         monitor = verdict is not None and verdict != "pass"
-        c = by_unit.setdefault(unit, Counter())
-        c["faults"] += n
-        c["program"] += n * program
-        c["monitor"] += n * monitor
-        c["lost"] += n * (program and not monitor)
+        lost += n * (program and not monitor)
         if monitor and not program:
             only[verdict] += n
-
-    print()
-    print("Judged by a monitor outside the design")
-    print("It takes for a pass: every test reported once, in order, with result 0, each")
-    print(f"{window[0]} to {window[1]} cycles after the one before, and then the program's pass.")
-    print("Detected faults, of all faults:")
-    head = f"{'unit':<12}{'faults':>8}{'program':>10}{'%':>8}{'monitor':>10}{'%':>8}{'more':>7}"
-    print(head)
-    print("-" * len(head))
-    rows = [(u, by_unit[u]) for u in units] + [("total", sum(by_unit.values(), Counter()))]
-    for i, (unit, c) in enumerate(rows):
-        if i == len(rows) - 1:
-            print("-" * len(head))
-        print(f"{unit:<12}{c['faults']:>8}{c['program']:>10}{_pct(c['program'], c['faults']):>8}"
-              f"{c['monitor']:>10}{_pct(c['monitor'], c['faults']):>8}"
-              f"{c['monitor'] - c['program']:>+7}")
-    total = rows[-1][1]
-    if total["lost"]:
-        print(f"ERROR: {total['lost']} faults are detected by the program and not by the monitor")
-    if only:
-        print()
-        print(f"The {sum(only.values())} faults only the monitor detects passed as the program "
-              f"saw it. The rule they broke:")
-        for rule, text in _RULES:
-            if only[rule]:
-                print(f"  {rule:<7}{only.pop(rule):>6}   {text}")
-        for rule, n in only.items():    # a verdict this report does not know
-            print(f"  {rule:<7}{n:>6}")
+    if not only:
+        lines = [f"detects the same {detected} faults"]
+    else:
+        more = sum(only.values())
+        why = ", ".join(f"{n} {r}" for r, n in
+                        sorted(only.items(), key=lambda x: [r for r, _ in _RULES].index(x[0])
+                               if x[0] in [r for r, _ in _RULES] else 99))
+        lines = [f"detects {more} more: {why}"]
+        lines += [f"  {r}: {text}" for r, text in _RULES if only[r]]
+        lines.append(f"  window: {window[0]} to {window[1]} cycles from one report to the next")
+    if lost:
+        lines.append(f"ERROR: {lost} faults are detected by the program and not by the monitor")
+    return lines
 
 
 def summary(cfg: Config, name: str) -> list[str]:
     """Coverage in a few lines, for the end of `faultgrade run`."""
     con = db.with_units(db.connect(campaign_db(cfg, name)), cfg.unit_of)
     db.load_waive(con, waive.read(cfg.faults_dir / "waive.csv"))
-    per: dict[str, Counter] = {}
-    for unit, outcome, waived, n in con.execute(
-            "SELECT unit_of(f.signal), r.outcome, w.reason IS NOT NULL, COUNT(*) FROM fault f "
-            "LEFT JOIN result r ON r.fault_id = f.id LEFT JOIN waive w ON w.fault_id = f.id "
-            "GROUP BY 1, 2, 3"):
-        c = per.setdefault(unit, Counter())
-        c["faults"] += n
-        c["detected"] += n * (outcome in db.DETECTED)
-        c["waived"] += n * waived
-        c["kept detected"] += n * (outcome in db.DETECTED and not waived)
-        c["no result"] += n * (outcome is None or outcome in (db.SIM_ERROR, db.NOT_INJECTABLE))
+    units, per = _counts(cfg, con)
     con.close()
     total = sum(per.values(), Counter())
-    lines = [f"detected {total['detected']} of {total['faults']} faults "
-             f"({_pct(total['detected'], total['faults'])} %)"]
-    if total["waived"]:
-        kept = total["faults"] - total["waived"]
-        lines[0] += f"; of the {kept} not waived, {_pct(total['kept detected'], kept)} %"
-    units = [u.name for u in cfg.units if u.name in per] + sorted(set(per) - {
-        u.name for u in cfg.units})
+    lines = [_headline(total)]
     row = ""
     for u in units:
-        cell = f"{u} {_pct(per[u]['detected'], per[u]['faults'])} %"
+        cell = f"{u} {_pct(per[u]['detected'], per[u]['kept'])} %"
         if row and len(row) + len(cell) > 76:
             lines.append(row)
             row = ""
@@ -155,112 +151,102 @@ def summary(cfg: Config, name: str) -> list[str]:
     return lines
 
 
+_OBSERVED_SHOWN = 10
+
+
+def _wrapped(label: str, items: list[str], width: int = 80) -> str:
+    """`label` and the items after it, on as many lines as they need."""
+    lines, row = [], ""
+    for item in items:
+        if row and 14 + len(row) + 3 + len(item) > width:
+            lines.append(row)
+            row = ""
+        row += ("   " if row else "") + item
+    lines.append(row)
+    return "\n".join(f"{label if i == 0 else '':<14}{r}" for i, r in enumerate(lines))
+
+
 def report(cfg: Config, name: str, csv_out: Path | None,
            run_command: str = "faultgrade run") -> int:
     con = db.with_units(db.connect(campaign_db(cfg, name, run_command)), cfg.unit_of)
     prog = con.execute("SELECT golden_cycles, monitor_min, monitor_max FROM program").fetchone()
     # The analysis may have been run, or run again, after the campaign.
     db.load_waive(con, waive.read(cfg.faults_dir / "waive.csv"))
+    units, per = _counts(cfg, con)
+    total = sum(per.values(), Counter())
+    any_waived = total["waived"] > 0
+    incomplete = total["no result"]
 
-    every: dict[str, Counter] = {}    # unit -> outcome -> faults
-    kept: dict[str, Counter] = {}     # the same, without the waived faults
-    waived: dict[str, Counter] = {}   # unit -> reason -> faults
-    for unit, outcome, reason, n in con.execute(
-            "SELECT unit_of(f.signal), COALESCE(r.outcome, 'not_run'), w.reason, COUNT(*) FROM fault f "
-            "LEFT JOIN result r ON r.fault_id = f.id LEFT JOIN waive w ON w.fault_id = f.id "
-            "GROUP BY 1, 2, 3"):
-        every.setdefault(unit, Counter())[outcome] += n
-        if reason:
-            waived.setdefault(unit, Counter())[reason] += n
-        else:
-            kept.setdefault(unit, Counter())[outcome] += n
-
-    units = [u.name for u in cfg.units if u.name in every]
-    units += [u for u in every if u not in units]
-    rows = [(u, every[u], kept.get(u, Counter()), waived.get(u, Counter())) for u in units]
-    rows.append(("total", sum(every.values(), Counter()), sum(kept.values(), Counter()),
-                 sum(waived.values(), Counter())))
-
-    print(f"program {name}: {prog[0]} cycles fault-free")
-    total = rows[-1][1]
-    incomplete = _no_result(total)
+    print(f"Campaign {name}: {prog[0]} cycles fault-free")
+    print()
     if incomplete:
+        why = Counter()
+        for c in per.values():
+            for o, text in _NO_RESULT:
+                why[text] += c[o]
+        print(f"WARNING: {incomplete} faults have no result ("
+              + ", ".join(f"{n} {t}" for t, n in why.items() if n) + "). They count as not")
+        print("detected: the coverage below is a lower bound.")
         print()
-        print(f"WARNING: {incomplete} of {sum(total.values())} faults have no result: "
-              + ", ".join(f"{total[o]} {text}" for o, text in _NO_RESULT if total[o]) + ".")
-        print("They count as not detected, so the figures below are a lower bound and not")
-        print("the coverage of the program.")
+    print("Coverage " + _headline(total))
     print()
-    print("Faults, and what happened to the ones that are not waived")
-    head = (f"{'unit':<12}{'faults':>8}{'waived':>8}{'kept':>8}"
-            + "".join(f"{c:>9}" for c, _ in _COLS) + (f"{'no result':>10}" if incomplete else ""))
-    print(head)
-    print("-" * len(head))
-    for i, (unit, e, k, w) in enumerate(rows):
-        if i == len(rows) - 1:
-            print("-" * len(head))
-        print(f"{unit:<12}{sum(e.values()):>8}{sum(w.values()):>8}{sum(k.values()):>8}"
-              + "".join(f"{k[o]:>9}" for o in _RUN)
-              + (f"{_no_result(k):>10}" if incomplete else ""))
-    print()
-    any_waived = sum(rows[-1][3].values()) > 0
-    print("Coverage in %" + (" of the faults not waived" if any_waived else "")
-          + "; mechanisms added up from left to right")
-    head = f"{'unit':<12}{'sig':>10}{'+trap':>8}{'+hang':>8}{'+abn':>8}"
-    print(head)
-    print("-" * len(head))
-    for i, (unit, e, k, w) in enumerate(rows):
-        if i == len(rows) - 1:
-            print("-" * len(head))
-        # Over every fault that is not waived, with or without a result.
-        k_run = sum(k.values())
-        b = _detected(k)
-        print(f"{unit:<12}{_pct(b[0], k_run):>10}" + "".join(f"{_pct(n, k_run):>8}" for n in b[1:]))
-    if any_waived:
-        e = rows[-1][1]
-        print(f"With the {sum(rows[-1][3].values())} waived faults counted as not detected: "
-              f"{_pct(_detected(e)[3], sum(e.values()))} % (total, +abn)")
-    print()
-    print("sig: the program's own signature check failed    trap: unexpected trap")
-    print("hang: no result within the cycle limit")
-    print("abnormal (abn): ended without a readable result. Detected, on the assumption")
-    print("  that the system takes anything but a correct pass, in time, for a failure.")
-    print("observed: passed, but the design's outputs differed from the fault-free run")
-    print("silent: passed, and the design's outputs never differed")
 
+    cols = [("faults", "faults")]
+    if any_waived:
+        cols += [("waived", "waived"), ("kept", "kept")]
+    cols += [("detected", "detected"), ("%", None), ("missed", "missed"),
+             ("observed", "observed")]
+    if incomplete:
+        cols.append(("no result", "no result"))
+    width = max([len(u) for u in units] + [len("total"), 10]) + 2
+
+    def line(unit: str, c: Counter) -> str:
+        cells = [_pct(c["detected"], c["kept"]) if key is None else str(c[key])
+                 for _, key in cols]
+        return f"{unit:<{width}}" + "".join(f"{v:>{max(len(h), 6) + 2}}"
+                                             for (h, _), v in zip(cols, cells))
+
+    head = f"{'unit':<{width}}" + "".join(f"{h:>{max(len(h), 6) + 2}}" for h, _ in cols)
+    print(head)
+    print("-" * len(head))
+    for u in units:
+        print(line(u, per[u]))
+    print("-" * len(head))
+    print(line("total", total))
+    print()
+
+    how = [f"{text} {total[o]}" for o, text in _HOW if total[o]]
+    print(f"{'Detected by:':<14}{', '.join(how) or 'nothing'}")
     if prog[1] is not None:
-        _monitor(con, units, prog[1:])
+        mon = _monitor(con, prog[1:], total["detected"])
+        print(f"{'Monitor:':<14}{mon[0]}")
+        for extra in mon[1:]:
+            print(" " * 14 + extra)
 
     # Which test was running when a fault showed. A fault is counted under
     # the first test that catches it, since the program stops there. A fault
     # can also garble the number the program reports, or strike outside any
     # test: those are under "other".
     known = [t for (t,) in con.execute("SELECT id FROM test ORDER BY id")]
-    by_test: dict[object, Counter] = {t: Counter() for t in known}
-    for test, outcome, n in con.execute(
-            "SELECT r.test, r.outcome, COUNT(*) FROM result r "
-            "WHERE r.outcome IN (?, ?, ?, ?) GROUP BY 1, 2",
-            (db.DETECTED_SIGNATURE, db.DETECTED_TRAP, db.DETECTED_HANG, db.ABNORMAL_END)):
-        by_test.setdefault(test if test in known else "other", Counter())[outcome] += n
     if known:
-        print()
-        print("Detected faults by the test that was running")
-        print(f"{'test':<12}{'sig':>8}{'trap':>9}{'hang':>9}{'abnormal':>9}")
-        for test, c in by_test.items():
-            print(f"{test:<12}{c[db.DETECTED_SIGNATURE]:>8}{c[db.DETECTED_TRAP]:>9}"
-                  f"{c[db.DETECTED_HANG]:>9}{c[db.ABNORMAL_END]:>9}")
-        print()
+        by_test: Counter = Counter({t: 0 for t in known})
+        for test, n in con.execute(
+                "SELECT r.test, COUNT(*) FROM result r LEFT JOIN waive w "
+                "ON w.fault_id = r.fault_id WHERE w.reason IS NULL AND r.outcome IN "
+                "(?, ?, ?, ?) GROUP BY 1", tuple(db.DETECTED)):
+            by_test[test if test in known else "other"] += n
+        print(_wrapped("Tests:", [f"{t}: {n}" for t, n in by_test.items()]))
 
     fixed = con.execute(
         "SELECT end_result, COUNT(*) FROM result WHERE detail LIKE 'status=%' "
         "AND end_result IN ('PASS', 'FAIL', 'TRAP') GROUP BY 1 ORDER BY 1").fetchall()
     if fixed:
-        print(f"{sum(n for _, n in fixed)} results were read from a status word with one wrong "
-              f"bit: " + ", ".join(f"{n} {r}" for r, n in fixed))
+        print(f"{'Status words:':<14}{sum(n for _, n in fixed)} read with one wrong bit: "
+              + ", ".join(f"{n} {r}" for r, n in fixed))
 
-    total_w = rows[-1][3]
-    if total_w:
-        print("waived: " + ", ".join(f"{n} {r}" for r, n in sorted(total_w.items())))
+    wrong = []
+    if any_waived:
+        reasons = sorted((k.split()[1], n) for k, n in total.items() if k.startswith("waived "))
         wrong = con.execute(
             "SELECT f.signal, f.bit, f.sa, w.reason, r.outcome FROM waive w "
             "JOIN fault f ON f.id = w.fault_id JOIN result r ON r.fault_id = f.id "
@@ -268,7 +254,9 @@ def report(cfg: Config, name: str, csv_out: Path | None,
             (db.UNDETECTED_SILENT, db.NOT_INJECTABLE)).fetchall()
         checked = con.execute("SELECT COUNT(*) FROM waive w JOIN result r "
                               "ON r.fault_id = w.fault_id").fetchone()[0]
+        text = ", ".join(f"{n} {r}" for r, n in reasons)
         if wrong:
+            print(f"{'Waived:':<14}{text}")
             print(f"ERROR: {len(wrong)} waived faults had an effect in simulation. "
                   f"The analysis is wrong about them:")
             for signal, bit, sa, reason, outcome in wrong[:20]:
@@ -276,10 +264,33 @@ def report(cfg: Config, name: str, csv_out: Path | None,
             if len(wrong) > 20:
                 print(f"  ... and {len(wrong) - 20} more")
         else:
-            print(f"all {checked} waived faults that were simulated passed silently, "
-                  f"as the analysis says")
+            print(f"{'Waived:':<14}{text}; all {checked} passed silently, as the analysis says")
     else:
-        print("no faults are waived: run `faultgrade waive` for the analysis")
+        print(f"{'Waived:':<14}none; `faultgrade waive` finds the faults without effect")
+
+    observed = con.execute(
+        "SELECT f.signal, f.bit, f.sa, unit_of(f.signal), r.obs_first_diff FROM fault f "
+        "JOIN result r ON r.fault_id = f.id LEFT JOIN waive w ON w.fault_id = f.id "
+        "WHERE w.reason IS NULL AND r.outcome = ? ORDER BY f.id",
+        (db.UNDETECTED_OBSERVED,)).fetchall()
+    if observed:
+        print()
+        print("Missed and observed: these reached the outputs of the design undetected")
+        # A signal of one bit is named without its index.
+        wide = {s for (s,) in con.execute(
+            "SELECT signal FROM fault GROUP BY signal HAVING MAX(bit) > 0")}
+        names = [f"{s}{f'[{b}]' if s in wide else ''} stuck-at-{sa}"
+                 for s, b, sa, _, _ in observed[:_OBSERVED_SHOWN]]
+        w = max(len(n) for n in names)
+        for n, (_, _, _, unit, cycle) in zip(names, observed):
+            print(f"  {n:<{w}}  {unit:<{width}}from cycle {cycle}")
+        if len(observed) > _OBSERVED_SHOWN:
+            print(f"  ... and {len(observed) - _OBSERVED_SHOWN} more: "
+                  f"`{'faultgrade gate report' if '--gate' in run_command else 'faultgrade report'} "
+                  f"--csv faults.csv` lists every fault")
+    print()
+    print("missed: not detected. observed: of those, the ones that made the design's outputs")
+    print("differ from the fault-free run.")
 
     if csv_out:
         # The group a signal is in now, to run a fault again by hand.
@@ -299,4 +310,4 @@ def report(cfg: Config, name: str, csv_out: Path | None,
                     "FROM fault f LEFT JOIN result r ON r.fault_id = f.id "
                     "LEFT JOIN waive w ON w.fault_id = f.id ORDER BY f.id"):
                 w.writerow([*row[:5], where.get(row[0], ""), *row[5:]])
-    return 1 if incomplete or (total_w and wrong) else 0
+    return 1 if incomplete or wrong else 0

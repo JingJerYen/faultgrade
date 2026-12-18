@@ -4,7 +4,7 @@
 """Coverage of one gate-level campaign.
 
 First the report of the RTL flow, which reads the same database: coverage by
-unit and by detection mechanism, the monitor's judgement, the tests.
+unit, how the faults were detected, the monitor's judgement, the tests.
 
 Then the table only a netlist can give: one row per instance of the RTL
 hierarchy, with how many cells it is made of and how many of its faults are
@@ -74,6 +74,7 @@ def blocks(cfg: Config, con) -> list[dict]:
             "instance": inst, "module": module[inst], "cells": cells[inst], "flops": flops[inst],
             "cells_pct": 100 * cells[inst] / total_cells, "faults": c["faults"],
             "waived": c["waived"], "detected": c["detected"],
+            "detected_kept": c["detected_kept"],
             "coverage_pct": 100 * c["detected"] / c["faults"] if c["faults"] else 0.0,
             "coverage_without_waived_pct": 100 * c["detected_kept"] / kept if kept else 0.0,
             "monitor_detected": c["monitor"],
@@ -89,18 +90,16 @@ def report(cfg: Config, name: str, csv_out: Path | None, blocks_out: Path | None
     rows = blocks(cfg, con)
     width = max(len(r["instance"]) for r in rows)
     print()
-    print("By instance of the RTL hierarchy")
-    print("cells %: the instance's share of all cells. cov: detected by the program, of all")
-    print("its faults; kept: the same without the waived faults; monitor: detected by the")
-    print("monitor outside the design, of all its faults.")
-    head = (f"{'instance':<{width}}  {'cells':>6}{'flops':>6}{'cells %':>9}{'faults':>8}"
-            f"{'waived':>8}{'cov %':>8}{'kept %':>8}{'monitor %':>11}")
+    print("By instance of the RTL hierarchy; cells %: its share of all cells")
+    head = (f"{'instance':<{width}}  {'cells':>7}{'flops':>7}{'cells %':>9}{'faults':>8}"
+            f"{'waived':>8}{'kept':>8}{'detected':>10}{'%':>8}")
     print(head)
     print("-" * len(head))
     for r in rows:
-        print(f"{r['instance']:<{width}}  {r['cells']:>6}{r['flops']:>6}{r['cells_pct']:>9.2f}"
-              f"{r['faults']:>8}{r['waived']:>8}{r['coverage_pct']:>8.2f}"
-              f"{r['coverage_without_waived_pct']:>8.2f}{r['monitor_coverage_pct']:>11.2f}")
+        kept = r["faults"] - r["waived"]
+        print(f"{r['instance']:<{width}}  {r['cells']:>7}{r['flops']:>7}{r['cells_pct']:>9.2f}"
+              f"{r['faults']:>8}{r['waived']:>8}{kept:>8}{r['detected_kept']:>10}"
+              f"{r['coverage_without_waived_pct']:>8.2f}")
     if blocks_out:
         with open(blocks_out, "w", newline="") as f:
             w = csv.DictWriter(f, fieldnames=_COLS, extrasaction="ignore")

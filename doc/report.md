@@ -33,40 +33,42 @@ sqlite3 -header -column build/campaign/stl/results.db
 
 | table | holds |
 | --- | --- |
-| `fault` | one row per fault: `signal`, `bit`, `sa` (0 or 1), `unit`, `module` |
+| `fault` | one row per fault: `signal`, `bit`, `sa` (0 or 1), `module`; its unit comes from the configuration |
 | `result` | what happened to it: `outcome`, `end_result`, `end_cycle`, `value`, `test`, `obs_differs`, `obs_first_diff`, `detail`, and `monitor`, the monitor's verdict |
 | `waive` | the faults the analysis found to have no effect, with the `reason` |
 | `program` | the fault-free run: its length, the cycle limit, the monitor's window |
 
-## The two tables
+## The coverage
 
 ```
-unit          faults  waived    kept      sig     trap     hang abnormal observed   silent
-fetch           4708     839    3869      490      771     1504      157       99      848
+Campaign stl: 162066 cycles fault-free
+
+Coverage 75.97 %: 28915 of 38061 faults detected (51224 in all, 13163 waived)
+
+unit          faults  waived    kept  detected       %  missed  observed
+------------------------------------------------------------------------
+fetch           4708     839    3869      2922   75.52     947        99
+decode          5282    1145    4137      3657   88.40     480        38
 ...
-total          51224   13159   38065    19910     3346     5069      590      294     8856
+top             3938    1348    2590      1039   40.12    1551        59
+------------------------------------------------------------------------
+total          51224   13163   38061     28915   75.97    9146       294
 ```
 
-`faults` is every fault of the unit, `waived` the ones the analysis showed to
-have no effect (see [flow.md](flow.md#faults-without-effect)), `kept` the rest.
-The six columns after that add up to `kept`: each fault that is not waived has
-exactly one outcome.
+The first line after the length of the fault-free run is the answer. The
+coverage is over the faults that are not waived: `faults` is every fault of
+the unit, `waived` the ones the analysis showed to have no effect (see
+[flow.md](flow.md#faults-without-effect)), `kept` the rest, and `%` is
+`detected` of `kept`. That is what the self-test achieves on the logic that is
+there: in this configuration a good part of the RTL's signals belong to
+features that are switched off. Without a waive list there are no `waived` and
+`kept` columns, and the coverage is over every fault.
 
-```
-Coverage in % of the faults not waived; mechanisms added up from left to right
-unit               sig   +trap   +hang    +abn
-total            52.31   61.10   74.41   75.96
-With the 13159 waived faults counted as not detected: 56.45 % (total, +abn)
-```
-
-Coverage, in percent. The columns add up from left to right: `+trap` is
-signature and trap together, and `+abn` is everything that counts as detected.
-It is over the faults that are not waived, which is what the self-test achieves
-on the logic that is there: in this configuration a good part of the RTL's
-signals belong to features that are switched off. The line below gives the
-total over all faults as well, which needs no analysis and no argument about
-it. Without a waive list there is no such line, and the table is over all
-faults.
+`missed` is `kept` less `detected`, and `observed` the part of it that made
+the outputs of the design differ from the fault-free run: those faults reached
+the world around the design, and nothing noticed. A unit is what
+`[[faults.unit]]` of the configuration says, as it is when the report is
+printed: changing the units needs no new campaign.
 
 ## The outcomes
 
@@ -227,37 +229,26 @@ price of comparing a signature once, at the end of a test.
 
 Everything above is the run as the program judged it. The simulator judges
 every run a second time, as a monitor outside the core would that is sent each
-test's result: see [testbench.md](testbench.md#the-monitor) for its
-rules. The report sets the two side by side:
+test's result: see [testbench.md](testbench.md#the-monitor) for its rules. The
+report says in a line what it makes of the same runs:
 
 ```
-Judged by a monitor outside the design
-It takes for a pass: every test reported once, in order, with result 0, each
-282 to 91098 cycles after the one before, and then the program's pass.
-Detected faults, of all faults:
-unit          faults   program       %   monitor       %   more
-fetch           4708      2922   62.06      2934   62.32    +12
-decode          5282      3657   69.24      3692   69.90    +35
-...
-total          51224     28915   56.45     28980   56.58    +65
+Monitor:      detects 65 more: 22 count, 33 value, 7 early, 3 late
+                count: the program reported a pass before every test had reported
+                value: a test's result was not 0, and the program passed all the same
+                early: a report sooner than the window allows
+                late: a report, or the pass, later than the window allows
+                window: 282 to 91098 cycles from one report to the next
 ```
 
-`program` is the four outcomes that count as detected, added up. `monitor` is
-every run the monitor did not pass. The program's pass is one of the things
-the monitor asks for, so it detects all the program does, and `more` is never
-negative.
+or, when it detects nothing the program does not, `detects the same 28915
+faults`. The program's pass is one of the things the monitor asks for, so it
+detects all the program does; a fault it lets through that the program
+detects is an error the report names.
 
-```
-The 65 faults only the monitor detects passed as the program saw it. The rule they broke:
-  count      22   the program reported a pass before every test had reported
-  value      33   a test's result was not 0, and the program passed all the same
-  early       7   a report sooner than the window allows
-  late        3   a report, or the pass, later than the window allows
-```
-
-These are the faults that broke the judge along with the judged. They are
-among the `observed` ones above: the outputs of the core differed, and the
-program reported a pass.
+The faults only the monitor detects are those that broke the judge along with
+the judged. They are among the `observed` ones: the outputs of the core
+differed, and the program reported a pass.
 
 - **count**: the program left its loop after the first test, or before it,
   and reported a pass some 3,080 cycles into a run of 162,066.
@@ -281,47 +272,62 @@ SELECT monitor, COUNT(*) FROM result GROUP BY 1 ORDER BY 2 DESC;
 `nopass` is a run in which no rule was broken and no pass came: the program
 reported a trap or nothing at all.
 
-The window is the part to look at: a monitor
-with a wider one than the campaign's catches fewer of the `early` and `late`
-faults.
+The window is the part to look at: a monitor with a wider one than the
+campaign's catches fewer of the `early` and `late` faults.
 
-## The rest of the report
-
-```
-Detected faults by the test that was running
-test             sig     trap     hang abnormal
-1               5130     1146      657      149
-2                437      149       64        0
-3               3920       27       48        0
-4               7515      205      113        0
-...
-other            264     1726     3562      432
-```
-
-The program tells the testbench which test it is about to run, and it stops at
-the first one that does not pass, so a fault is counted under the first test
-that catches it: a test that runs late gets what the ones before it left. The
-numbers are those the testbench gave. `other` is a run in which no
-test had been announced yet, or in which the fault changed the number on its
-way out. Most hangs are there: the core stopped working as soon as the fault
-was injected, and no test can take the credit.
+## The lines below the table
 
 ```
-961 results were read from a status word with one wrong bit: 486 FAIL, 475 TRAP
+Detected by:  signature 19910, trap 3346, hang 5069, abnormal end 590
 ```
 
-The status values differ from one another in at least 8 bits, and the testbench
-takes a word that is one bit away from a value to be that value. This line says
-how often that happened. The word as written is in `result.detail`.
+How the detected faults were detected; a way that detected none is left out.
+They are not worth the same: a signature mismatch is the self-test's own
+doing, a trap needs a handler that reports it, a hang a watchdog outside the
+design, and an abnormal end counts on the system taking anything but a correct
+pass, in time, for a failure. `--csv` has the outcome of every fault, and
+[The outcomes](#the-outcomes) says what each one means.
 
 ```
-waived: 11359 CONST0, 127 CONST1, 1673 UNOBSERVABLE
-all 13159 waived faults that were simulated passed silently, as the analysis says
+Tests:        1: 7082   2: 650   3: 3995   4: 7833   5: 2139   6: 843   7: 276
+              8: 38   9: 75   other: 5984
+```
+
+The detected faults by the test that was running. The program tells the
+testbench which test it is about to run, and it stops at the first one that
+does not pass, so a fault is counted under the first test that catches it: a
+test that runs late gets what the ones before it left. `other` is a run in
+which no test had been announced yet, or in which the fault changed the
+number on its way out. Most hangs are there: the core stopped working as soon
+as the fault was injected, and no test can take the credit.
+
+```
+Status words: 961 read with one wrong bit: 486 FAIL, 475 TRAP
+```
+
+The status values differ from one another in at least 8 bits, and the
+testbench takes a word that is one bit away from a value to be that value.
+This line says how often that happened. The word as written is in
+`result.detail`.
+
+```
+Waived:       11359 CONST0, 127 CONST1, 1677 UNOBSERVABLE; all 13163 passed silently, as the analysis says
 ```
 
 Waived faults are injected like any other. Each must come out `silent`; one
 that does not contradicts the analysis, is listed as an error, and makes the
 report exit with a failure.
+
+```
+Missed and observed: these reached the outputs of the design undetected
+  u_core.u_top.instr_addr_o[0] stuck-at-1   top         from cycle 75
+  ...
+  ... and 284 more: `faultgrade report --csv faults.csv` lists every fault
+```
+
+The first ten of the `observed` faults, with the cycle in which the outputs
+first differed: the ones to look at first when the self-test is to be made
+better. A signal of one bit is named without an index.
 
 ## An incomplete campaign
 
@@ -331,14 +337,12 @@ used, a run ended in a simulation error, or the fault could not be injected.
 
 Such a fault stays in the denominator and counts as not detected. A campaign
 that went wrong in part can then only understate the coverage, never overstate
-it. The report says so before the first table, adds a `no result` column, and
+it. The report says so before the coverage, adds a `no result` column, and
 exits with a failure:
 
 ```
-WARNING: 1316 of 51224 faults have no result: 1316 not run.
-They count as not detected, so the figures below are a lower bound and not
-the coverage of the program.
-  simulator c00 was not used: differs from the golden run: ...
+WARNING: 1316 faults have no result (1316 not run). They count as not
+detected: the coverage below is a lower bound.
 ```
 
 Run `faultgrade run` again; it builds what is missing, and only the faults
