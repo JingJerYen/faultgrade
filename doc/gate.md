@@ -98,7 +98,8 @@ was skipped.
 
 A fault site is one pin of one cell: every input and every output of every
 gate, flop and latch, clock and reset pins included. Each has two faults,
-stuck-at-0 and stuck-at-1.
+stuck-at-0 and stuck-at-1. With a list of your own, `list` in `[faults]`, only
+the pins of the cells that make its signals; see [fault-list.md](fault-list.md).
 
 A site is named by the path of its cell and the pin:
 

@@ -109,6 +109,7 @@ class Config:
     gate_group_sites: int = 512  # fault sites per simulator of the gate-level flow
     gate_parts: tuple[Part, ...] = ()
     fmeda: Fmeda = field(default_factory=Fmeda)
+    fault_list: Path | None = None   # the project's own list of the faults that count
 
     @cached_property
     def design(self) -> Sources:
@@ -140,7 +141,7 @@ class Config:
 _FIELDS = {
     "design": {"flist", "files", "testbench", "top", "module", "instance", "scope", "defines",
                "verilator_flags", "rewrite"},
-    "faults": {"exclude", "group_signals", "unit"},
+    "faults": {"exclude", "group_signals", "unit", "list"},
     "gate": {"group_sites", "part"},
     "campaign": {"programs", "hang_factor", "wall_timeout", "monitor_window"},
     "fmeda": {"title", "source", "not_covered", "safe_if"},
@@ -191,6 +192,7 @@ def load(path: Path, build: Path | None = None, defines: list[str] | None = None
         rewrites=tuple(Rewrite(file(r["file"]), r["find"], r["replace"])
                        for r in design.get("rewrite", [])),
         exclude=tuple(faults.get("exclude", [])),
+        fault_list=file(faults["list"]) if "list" in faults else None,
         group_signals=int(faults.get("group_signals", 50)),
         units=tuple(Unit(u["name"], tuple(u["prefix"])) for u in faults.get("unit", [])),
         hang_factor=float(campaign.get("hang_factor", 2.0)),

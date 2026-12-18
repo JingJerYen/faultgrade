@@ -39,6 +39,8 @@ faults. Generate branches the configuration does not select contribute nothing.
 
 Signals matching `exclude` are left out, and each fault is put under the first
 `[[faults.unit]]` whose prefix matches its path: the unit it is reported under.
+A list of your own, `list` in `[faults]`, chooses the faults that count; see
+[fault-list.md](fault-list.md).
 
 ## The simulators
 

@@ -12,10 +12,12 @@ these tests can differ without anything being wrong.
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from conftest import example_copy, has_verilator, has_yosys
-from test_flow import outcomes, run, same_as_expected, steps
+from test_flow import EXPECTED, outcomes, run, same_as_expected, steps
 
 pytestmark = [pytest.mark.gate,
               pytest.mark.skipif(not has_verilator(), reason="needs Verilator"),
@@ -81,3 +83,28 @@ def test_status(done):
     out = run(done[0], "status", yosys=True)
     assert "Gate-level flow" in out
     assert out.endswith("Next: faultgrade rtl report, faultgrade gate report\n")
+
+
+def test_a_list_of_your_own(tmp_path):
+    """The cells that make the signals of the list, and those of an instance."""
+    from test_flow import SAFETY, with_list
+    d = example_copy(tmp_path)
+    with_list(d, SAFETY)
+    s = steps(run(d, "gate", yosys=True))
+    assert s["Fault list"].endswith("of 6478 faults, in safety.csv; 3 groups")
+    cells = (d / "build/gate/faults/from-list.csv").read_text().splitlines()
+    assert "u_dut.u_calc.mul_busy_q,0,6,19" in cells
+    report = run(d, "gate", "report", yosys=True)
+    assert re.search(r"^alu\s+2588\s", report, re.M)   # every pin of the ALU
+    # The faults it misses are those the campaign of every fault misses, of these pins.
+    pins = {r.split(",")[0] for r in (d / "build/gate/faults/sites.csv").read_text()
+            .splitlines()[1:]}
+    every = [r for r in (EXPECTED / "gate_missed.csv").read_text().splitlines()[1:]
+             if r.split(",")[0] in pins]
+    assert outcomes(d, "gate", missed_only=True).splitlines()[1:] == every
+    # The workbook says where its faults come from.
+    openpyxl = pytest.importorskip("openpyxl")
+    book = openpyxl.load_workbook(d / "build/gate/fmeda/selftest-fmeda.xlsx")
+    texts = [c for ws in book for row in ws.iter_rows(values_only=True) for c in row
+             if isinstance(c, str)]
+    assert any("the cells that make the signals of safety.csv" in t for t in texts)

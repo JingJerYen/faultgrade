@@ -63,3 +63,16 @@ def test_tools_are_not_inputs(minimal, monkeypatch):
     before = stamps.waive(cfg), stamps.netlist(cfg)
     monkeypatch.setenv("YOSYS", "/somewhere/else/yosys")
     assert (stamps.waive(cfg), stamps.netlist(cfg)) == before
+
+
+def test_the_list_counts_by_its_contents(minimal):
+    from conftest import MINIMAL, write
+    cfg = config.load(minimal)
+    without = stamps.faults(cfg)
+    write(minimal.parent / "list.csv", "signal\nu_dut.a\n")
+    write(minimal, MINIMAL + '[faults]\nlist = "list.csv"\n')
+    cfg = config.load(minimal)
+    once = stamps.faults(cfg), stamps.waive(cfg)
+    assert once[0] != without
+    write(minimal.parent / "list.csv", "signal\nu_dut.b\n")
+    assert (stamps.faults(cfg), stamps.waive(cfg)) != once

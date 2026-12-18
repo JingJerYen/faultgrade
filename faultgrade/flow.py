@@ -44,8 +44,13 @@ def list_faults(cfg: Config) -> list[dict]:
     if not any(s.status == "ok" for s in signals):
         raise RuntimeError(f"there is no signal below {cfg.top}.{cfg.scope}; `scope` in [design] "
                            f"is the path of an instance")
+    from . import faultlist
+    signals, picked, listed = faultlist.apply(cfg, signals)
+    if listed:
+        print(f"{listed['file']}: {listed['faults']} of the {listed['all']} faults, of "
+              f"{_n(len(picked), 'signal')}")
     chunks = partition.partition(signals, cfg.group_signals)
-    partition.write(chunks, cfg)
+    partition.write(chunks, cfg, picked, listed)
     print(f"{len(chunks)} groups of up to {cfg.group_signals} signals, a simulator each, in "
           f"{ui.shown(cfg.faults_dir)}")
     old_waive = cfg.faults_dir / "waive.csv"
@@ -54,7 +59,7 @@ def list_faults(cfg: Config) -> list[dict]:
         old_waive.unlink()
         stamps.forget(cfg, "waive")
         print("the waive list belonged to the old fault list and was removed; "
-              "run `waive` again")
+              "run `faultgrade rtl waive` again")
     stamps.record(cfg, "faults", inputs)
     return partition.read_manifest(cfg)
 
@@ -143,6 +148,17 @@ def _header(cfg: Config) -> None:
 
 def _faults_count(manifest: list[dict]) -> int:
     return sum(c["faults"] for c in manifest)
+
+
+def _faults_text(cfg: Config, manifest: list[dict]) -> str:
+    """`880 faults, 4 groups`, or with the project's list
+    `138 of 880 faults, in faults.csv; 2 groups`."""
+    from .faultlist import info
+    listed = info(cfg)
+    groups = _n(len(manifest), "group")
+    if listed:
+        return f"{_faults_count(manifest)} of {listed['all']} faults, in {listed['file']}; {groups}"
+    return f"{_faults_count(manifest)} faults, {groups}"
 
 
 def _yosys_missing() -> str | None:
@@ -236,14 +252,13 @@ def _run_rtl(cfg: Config, programs: list[tuple[Path, str]], jobs: int, fresh: bo
     if stamps.current(cfg, "faults", stamps.faults(cfg)) and \
             (cfg.faults_dir / "manifest.json").exists():
         manifest = read_manifest(cfg)
-        ui.step("1. Fault list", f"{_faults_count(manifest)} faults, {_n(len(manifest), 'group')}; "
-                f"up to date")
+        ui.step("1. Fault list", f"{_faults_text(cfg, manifest)}; up to date")
     else:
         ui.begin("1. Fault list")
         start = time.monotonic()
         with ui.details():
             manifest = list_faults(cfg)
-        ui.end(f"{_faults_count(manifest)} faults, {_n(len(manifest), 'group')}; made in "
+        ui.end(f"{_faults_text(cfg, manifest)}; made in "
                f"{ui.duration(time.monotonic() - start)}")
 
     from . import waive
@@ -315,13 +330,12 @@ def _run_gate(rtl: Config, cfg: Config, programs: list[tuple[Path, str]], jobs: 
     if stamps.current(cfg, "faults", stamps.gate_faults(cfg, netlist_dir(cfg))) and \
             (cfg.faults_dir / "manifest.json").exists():
         manifest = read_manifest(cfg)
-        ui.step("3. Fault list", f"{_faults_count(manifest)} faults, {_n(len(manifest), 'group')}; "
-                f"up to date")
+        ui.step("3. Fault list", f"{_faults_text(cfg, manifest)}; up to date")
     else:
         ui.begin("3. Fault list")
         with ui.details():
             manifest = list_gate_faults(cfg)
-        ui.end(f"{_faults_count(manifest)} faults, {_n(len(manifest), 'group')}")
+        ui.end(_faults_text(cfg, manifest))
 
     if not _simulators(cfg, "4. Simulators", log, jobs, sites.golden(cfg)):
         return 1
@@ -370,8 +384,28 @@ def list_gate_faults(cfg: Config) -> list[dict]:
     inputs = stamps.gate_faults(cfg, netlist_dir(cfg))
     netlist = design.load(netlist_dir(cfg) / "netlist.json",
                           netlist_dir(cfg) / "hierarchy.json", cfg.module)
-    found = sites.list_sites(cfg, netlist)
-    chunks = sites.write(cfg, netlist, found)
+    found, mapped = sites.list_sites(cfg, netlist)
+    listed = None
+    if mapped:
+        import os
+        listed = {"file": os.path.relpath(cfg.fault_list, cfg.root), "faults": 2 * len(found),
+                  "all": 2 * sum(len(c.pins) for c in netlist.cells)}
+        rows = [f"{_n(mapped.signals, 'signal')}, {mapped.signals - len(mapped.missing)} of "
+                f"them in the netlist"] if mapped.signals else []
+        rows += [_n(mapped.instances, "instance")] if mapped.instances else []
+        print(f"{listed['file']}: {' and '.join(rows)}; {len(mapped.cells)} of the "
+              f"{len(netlist.cells)} cells")
+        if mapped.missing:
+            print(f"  not in the netlist: {', '.join(mapped.missing[:8])}"
+                  + (f" and {len(mapped.missing) - 8} more" if len(mapped.missing) > 8 else ""))
+        most = sorted(mapped.per_bit, key=lambda r: -r[2])[:3]
+        if most:
+            print("  most cells: " + ", ".join(f"{s}[{b}] {n}" for s, b, n, _ in most))
+        print(f"  the cells of each bit: {ui.shown(cfg.faults_dir / 'from-list.csv')}")
+        if not found:
+            raise RuntimeError(f"no cell of the netlist is made by a signal of "
+                               f"{listed['file']}")
+    chunks = sites.write(cfg, netlist, found, listed)
     text = sites.summary(cfg, netlist, found)
     (cfg.faults_dir / "summary.txt").write_text(text + "\n")
     print(text)

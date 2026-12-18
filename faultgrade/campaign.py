@@ -227,15 +227,17 @@ def _fault_run(cfg: Config, program: Path | None, golden: Golden, fault: tuple,
     return fault_id, classify(out, err)
 
 
-def _load_faults(con, manifest: list[dict]) -> bool:
-    """Put the fault list in the database; False if it holds a different one."""
+def _load_faults(con, manifest: list[dict], keep: set | None = None) -> bool:
+    """Put the fault list in the database, only the faults in `keep` if it is
+    given; False if the database holds a different one."""
     rows = []
     for c in manifest:
         with open(c["signals"], newline="") as f:
             for s in csv.DictReader(f):
                 for bit in range(int(s["width"])):
                     for sa in (0, 1):
-                        rows.append((s["path"], bit, sa, s["module"], s["var"]))
+                        if keep is None or (s["path"], bit, sa) in keep:
+                            rows.append((s["path"], bit, sa, s["module"], s["var"]))
     con.executemany("INSERT OR IGNORE INTO fault (signal, bit, sa, module, var) "
                     "VALUES (?, ?, ?, ?, ?)", rows)
     con.commit()
@@ -318,7 +320,8 @@ def run(cfg: Config, program: Path | None, name: str, jobs: int, only_chunks: li
                  golden.monitor_min, golden.monitor_max, inputs))
     con.execute("DELETE FROM test")
     con.executemany("INSERT OR IGNORE INTO test VALUES (?)", [(t,) for t in golden.tests])
-    if not _load_faults(con, manifest):
+    from .faultlist import chosen
+    if not _load_faults(con, manifest, chosen(cfg)):
         if not discard_stale:
             con.close()
             raise RuntimeError(f"{ui.shown(out_dir / 'results.db')} was made with another fault "
@@ -331,7 +334,7 @@ def run(cfg: Config, program: Path | None, name: str, jobs: int, only_chunks: li
                     (name, sha, golden.cycles, golden.value, golden.obs_hash,
                      golden.max_cycles, golden.monitor_min, golden.monitor_max, inputs))
         con.executemany("INSERT OR IGNORE INTO test VALUES (?)", [(t,) for t in golden.tests])
-        _load_faults(con, manifest)
+        _load_faults(con, manifest, chosen(cfg))
     waived = db.load_waive(con, waive.read(cfg.faults_dir / "waive.csv"))
 
     chunks = [c["name"] for c in manifest if not only_chunks or c["name"] in only_chunks]

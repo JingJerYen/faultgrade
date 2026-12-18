@@ -151,6 +151,8 @@ A step run on its own says when one it rests on is not current. `--group` and
   faults without effect
 - [doc/gate.md](doc/gate.md): the gate-level flow: the netlist, pins as fault
   sites, coverage by instance
+- [doc/fault-list.md](doc/fault-list.md): a list of the faults that count,
+  in both flows
 - [doc/report.md](doc/report.md): reading the report, and looking at single
   faults
 - [doc/fmeda.md](doc/fmeda.md): the FMEDA workbook: what it calculates, and

@@ -58,10 +58,12 @@ def partition(signals: list[Signal], chunk_signals: int) -> list[Chunk]:
     return chunks
 
 
-def write(chunks: list[Chunk], cfg: Config) -> Path:
+def write(chunks: list[Chunk], cfg: Config, picked: dict | None = None,
+          listed: dict | None = None) -> Path:
     """Write each chunk's Verilator configuration and signal list. A file that
     would come out the same is left as it is, so that cutting an unchanged list
-    again builds no simulator again."""
+    again builds no simulator again. With the project's list, `picked` has the
+    faults it chooses of each signal and `listed` what the manifest says of it."""
     out = cfg.faults_dir / "chunks"
     out.mkdir(parents=True, exist_ok=True)
     keep = {f"{c.name}.{ext}" for c in chunks for ext in ("vlt", "csv")}
@@ -84,10 +86,13 @@ def write(chunks: list[Chunk], cfg: Config) -> Path:
         for s in c.signals:
             w.writerow([s.path, s.width, s.unit, s.module, s.var])
         write_if_changed(sig, text.getvalue())
+        faults = (sum(len(picked[s.path]) for s in c.signals) if picked is not None
+                  else 2 * c.bits)
         manifest.append({"name": c.name, "vlt": str(vlt), "signals": str(sig),
-                         "variables": c.variables, "bits": c.bits, "faults": 2 * c.bits})
+                         "variables": c.variables, "bits": c.bits, "faults": faults})
     path = cfg.faults_dir / "manifest.json"
-    write_if_changed(path, json.dumps({"chunks": manifest}, indent=2) + "\n")
+    top = {"chunks": manifest, **({"list": listed} if listed else {})}
+    write_if_changed(path, json.dumps(top, indent=2) + "\n")
     return path
 
 

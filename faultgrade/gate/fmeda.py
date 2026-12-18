@@ -34,7 +34,7 @@ import sys
 import zipfile
 from pathlib import Path
 
-from .. import __version__, db, waive
+from .. import __version__, db, faultlist, waive
 from ..campaign import campaign_db
 from ..config import PACKAGE, Config, Fmeda
 from . import netlist_dir
@@ -162,8 +162,11 @@ def _sources(cfg: Config, con, name: str, rows: list[dict]) -> list[tuple[str, o
         ("Netlist, synthesised by", _yosys(cfg)),
         ("Cell library", "none: the generic gates of Yosys, at most three inputs each, mapped "
                          "module by module. There are no areas; a share is a share of cells."),
-        ("Fault model", "SA0 and SA1 (stuck at 0, at 1) on every pin of every cell, one fault at a "
-                        "time, permanent from the moment the testbench lets it in"),
+        ("Fault model", "SA0 and SA1 (stuck at 0, at 1) on every pin of "
+                        + (f"the cells that make the signals of {listed['file']}"
+                           if (listed := faultlist.info(cfg)) else "every cell")
+                        + ", one fault at a time, permanent from the moment the testbench lets "
+                          "it in"),
         ("Faults", sum(r["faults"] for r in rows)),
         ("Faults without a result", sum(r["no_result"] for r in rows)),
         ("Faults waived as without effect", reasons),

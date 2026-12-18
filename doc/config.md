@@ -50,6 +50,7 @@ Paths are relative to the list they are in.
 | field | |
 | --- | --- |
 | `exclude` | signals left out of the RTL fault list: patterns such as `"*.unused_*"` over the path below the testbench |
+| `list` | a CSV file of the faults that count, instead of all of them; both flows take it. See [fault-list.md](fault-list.md) |
 | `group_signals` | signals per simulator, default 50. A simulator gets slower with each |
 | `[[faults.unit]]` | `name` and `prefix`, a list: what a fault is counted under in the tables. The first unit with a prefix that the path starts with; without any it is `other` |
 

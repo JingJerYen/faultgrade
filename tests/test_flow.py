@@ -199,3 +199,55 @@ def test_init_then_the_whole_flow(tmp_path):
     s = steps(run(tmp_path, "rtl"))
     assert s["Golden run"].startswith("PASS in")
     assert re.match(r"[\d.]+ %: \d+ of \d+ faults detected", s["Coverage selftest"])
+
+
+SAFETY = """\
+signal,bit,sa
+u_dut.u_calc.mul_busy_q,,
+u_dut.u_calc.regs_q[3],7,1
+u_dut.u_calc.u_alu.*,,
+"""
+
+
+def with_list(d: Path, text: str, name: str = "safety.csv") -> None:
+    write(d / name, text)
+    toml = d / "faultgrade.toml"
+    toml.write_text(toml.read_text().replace("group_signals = 12",
+                                             f'group_signals = 12\nlist = "{name}"'))
+
+
+def test_a_list_of_your_own(example):
+    with_list(example, SAFETY)
+    s = steps(run(example, "rtl"))
+    assert s["Fault list"].startswith("141 of 880 faults, in safety.csv; 1 group")
+    assert s["Fault runs"].startswith("141 of 141 faults to run")
+    report = run(example, "rtl", "report")
+    assert "Fault list: safety.csv, 141 of 880 faults" in report
+    # The same outcomes as in the campaign of every fault.
+    every = set((EXPECTED / "rtl_outcomes.csv").read_text().splitlines()[1:])
+    listed = outcomes(example).splitlines()[1:]
+    assert len(listed) == 141 and set(listed) <= every
+    # Another list: the fault list and the campaign are made again.
+    write(example / "safety.csv", "signal\nu_dut.u_calc.mul_busy_q\n")
+    s = steps(run(example, "rtl"))
+    assert s["Fault list"].startswith("2 of 880 faults, in safety.csv; 1 group; made")
+    assert s["Fault runs"].startswith("2 of 2 faults to run")
+
+
+def test_the_missed_faults_again(done, tmp_path):
+    """The CSV of a report, with the detected ones taken out, as the list."""
+    d = example_copy(tmp_path)
+    run(done[0], "rtl", "report", "--csv", "all.csv")
+    rows = (done[0] / "all.csv").read_text().splitlines()
+    missed = [rows[0]] + [r for r in rows[1:] if ",detected_" not in r]
+    with_list(d, "\n".join(missed) + "\n", "missed.csv")
+    s = steps(run(d, "rtl"))
+    assert s["Fault list"].startswith("45 of 880 faults, in missed.csv")
+    assert s["Coverage selftest"] == "0.00 %: 0 of 45 faults detected"
+
+
+def test_a_row_that_matches_nothing(example):
+    with_list(example, SAFETY + "u_dut.u_calc.nope,,\n")
+    r = faultgrade(example, "rtl")
+    assert r.returncode != 0 and "Traceback" not in r.stderr
+    assert "line 5: u_dut.u_calc.nope: no such signal" in r.stderr

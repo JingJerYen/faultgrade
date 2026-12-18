@@ -178,6 +178,9 @@ def report(cfg: Config, name: str, csv_out: Path | None,
     incomplete = total["no result"]
 
     print(f"Campaign {name}: {prog[0]} cycles fault-free")
+    from .faultlist import info
+    if listed := info(cfg):
+        print(f"Fault list: {listed['file']}, {total['faults']} of {listed['all']} faults")
     print()
     if incomplete:
         why = Counter()

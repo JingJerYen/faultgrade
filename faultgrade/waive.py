@@ -353,7 +353,11 @@ def _bits(nl: Netlist, cfg: Config, s: Signal) -> list[int] | None:
 
 
 def run(cfg: Config) -> int:
-    signals = [s for s in read_signals(cfg.faults_dir / "signals.csv") if s.status == "ok"]
+    from .faultlist import chosen
+    keep = chosen(cfg)
+    signals = [s for s in read_signals(cfg.faults_dir / "signals.csv") if s.status == "ok"
+               and (keep is None or any((s.path, b, sa) in keep
+                                        for b in range(s.width) for sa in (0, 1)))]
     nl = nlmod.load(nlmod.synthesise(cfg), cfg.module)
     from . import prove
     val, proof = prove.run(nl, cfg, cfg.build / "analysis")
@@ -364,18 +368,19 @@ def run(cfg: Config) -> int:
     unmapped: Counter = Counter()
     for s in signals:
         count = per_unit.setdefault(s.unit, Counter())
-        count["faults"] += 2 * s.width
+        faults = [(i, sa) for i in range(s.width) for sa in (0, 1)
+                  if keep is None or (s.path, i, sa) in keep]
+        count["faults"] += len(faults)
         bits = _bits(nl, cfg, s)
         if bits is None:
             unmapped[f"{s.module}.{s.var}"] += s.width
-            count["no wire"] += 2 * s.width
+            count["no wire"] += len(faults)
             continue
-        for i, b in enumerate(bits):
-            for sa in (0, 1):
-                reason = an.verdict(b, sa, bool(s.readback))
-                if reason:
-                    rows.append((s.path, i, sa, reason))
-                    count[reason] += 1
+        for i, sa in faults:
+            reason = an.verdict(bits[i], sa, bool(s.readback))
+            if reason:
+                rows.append((s.path, i, sa, reason))
+                count[reason] += 1
 
     out = cfg.faults_dir / "waive.csv"
     with open(out, "w", newline="") as f:

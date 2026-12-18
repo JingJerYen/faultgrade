@@ -54,8 +54,10 @@ def _source_files(cfg: Config) -> list[Path]:
 
 def _sites(cfg: Config) -> str:
     """What decides which faults there are: the sources, and how they are read."""
+    # The project's list counts by its contents, and only if there is one.
     return digest(__version__, *_source_files(cfg), cfg.design.defines, cfg.top, cfg.module,
-                  cfg.instance, cfg.scope, cfg.exclude)
+                  cfg.instance, cfg.scope, cfg.exclude, *([cfg.fault_list] if cfg.fault_list
+                                                          else []))
 
 
 def faults(cfg: Config) -> str:
@@ -86,9 +88,11 @@ def netlist(cfg: Config) -> str:
 
 
 def gate_faults(cfg: Config, netlist_dir: Path) -> str:
-    """The gate fault list: the netlist, and how its pins are cut and named."""
+    """The gate fault list: the netlist, and how its pins are cut and named;
+    with the project's list, the RTL signals it is matched against as well."""
     return digest(__version__, netlist_dir / "netlist.json", netlist_dir / "hierarchy.json",
-                  cfg.instance, cfg.gate_group_sites, [(u.name, u.prefixes) for u in cfg.units])
+                  cfg.instance, cfg.gate_group_sites, [(u.name, u.prefixes) for u in cfg.units],
+                  *([_sites(cfg)] if cfg.fault_list else []))
 
 
 def simulators(binary_dir: Path) -> str | None:

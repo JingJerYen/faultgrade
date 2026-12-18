@@ -69,7 +69,9 @@ def _verdicts(an: waive.Analysis, typ: str, port: str, output: bool, b: int,
     return an.pin_verdict(b, 0, pin, outs), an.pin_verdict(b, 1, pin, outs)
 
 
-def list_sites(cfg: Config, design: Design) -> list[Site]:
+def list_sites(cfg: Config, design: Design):
+    """Every pin of every cell, or with the project's list those of the cells
+    it stands for; and how the list was mapped to cells, None without one."""
     nl = nlmod.load(netlist_dir(cfg) / "netlist.json", design.top)
     val, proof = prove.run(nl, cfg, cfg.faults_dir)
     print(proof[-1])
@@ -90,7 +92,15 @@ def list_sites(cfg: Config, design: Design) -> list[Site]:
                 instance=instance, module=design.modules.get(cell.instance, "?"),
                 type=cell.type,
                 waived=_verdicts(an, cell.type, port, output, bit(b), outs)))
-    return sites
+    mapped = None
+    if cfg.fault_list:
+        from . import fromlist
+        mapped = fromlist.cells_of(cfg, design, nl)
+        fromlist.write(mapped, cfg.faults_dir / "from-list.csv")
+        sites = [s for s in sites if s.cell in mapped.cells]
+    else:
+        (cfg.faults_dir / "from-list.csv").unlink(missing_ok=True)
+    return sites, mapped
 
 
 def _write_netlist(design: Design, path: Path, stuck: dict) -> None:
@@ -104,8 +114,9 @@ def _write_netlist(design: Design, path: Path, stuck: dict) -> None:
         tmp.replace(path)
 
 
-def write(cfg: Config, design: Design, sites: list[Site]) -> list[dict]:
-    """Cut the sites into chunks and write each one's netlist and site list."""
+def write(cfg: Config, design: Design, sites: list[Site], listed: dict | None = None) -> list[dict]:
+    """Cut the sites into chunks and write each one's netlist and site list.
+    `listed` is what the manifest says about the project's list."""
     out = cfg.faults_dir / "chunks"
     out.mkdir(parents=True, exist_ok=True)
     size = cfg.gate_group_sites
@@ -146,7 +157,7 @@ def write(cfg: Config, design: Design, sites: list[Site]) -> list[dict]:
                          "signals": str(listing), "sites": len(part), "faults": 2 * len(part)})
     with open(cfg.faults_dir / "manifest.json", "w") as f:
         json.dump({"golden": {"netlist": str(netlist_dir(cfg) / GOLDEN_NETLIST), "cells": cells},
-                   "chunks": manifest}, f, indent=2)
+                   "chunks": manifest, **({"list": listed} if listed else {})}, f, indent=2)
         f.write("\n")
     return manifest
 
@@ -172,13 +183,16 @@ def forcer(cfg: Config, manifest: list[dict]):
 
 
 def summary(cfg: Config, design: Design, sites: list[Site]) -> str:
-    """Cells and faults by unit, as text."""
+    """Cells and faults by unit, as text: the cells that have sites."""
     cells: Counter = Counter()
     storage: Counter = Counter()
     faults: Counter = Counter()
     waived: dict[str, Counter] = {}
     dut = cfg.instance
-    for c in design.cells:
+    with_sites = {s.cell for s in sites}
+    for ci, c in enumerate(design.cells):
+        if ci not in with_sites:
+            continue
         unit = cfg.unit_of(f"{dut}.{c.name}")
         cells[unit] += 1
         storage[unit] += c.storage
