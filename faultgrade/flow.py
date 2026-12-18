@@ -510,7 +510,7 @@ def status(rtl: Config, gate: Config) -> int:
     print()
     # Campaigns there are but not listed were given their program by hand.
     from .campaign import NO_PROGRAM
-    program = "" if rtl.programs or [n for n, _ in campaigns] == [NO_PROGRAM] else " <program>"
+    program = "" if rtl.programs or [n for n, _ in campaigns] == [NO_PROGRAM] else " [program]"
     if todo["rtl"]:
         print(f"Next: faultgrade rtl{program}")
     elif todo["gate"]:
