@@ -170,7 +170,8 @@ The tests marked `sim` run the RTL flow on the example, without Yosys, and
 compare the report and the outcome of every fault with
 [tests/expected](tests/expected). A change that is meant to change them writes
 them again with `FG_UPDATE_EXPECTED=1 python3 -m pytest tests/test_flow.py`;
-the difference goes into the same commit.
+the difference goes into the same commit. GitHub runs them on every push, as
+[.github/workflows/tests.yml](.github/workflows/tests.yml) says.
 
 ## License
 
