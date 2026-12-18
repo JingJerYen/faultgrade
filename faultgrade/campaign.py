@@ -40,6 +40,14 @@ from .partition import chunk_of, read_manifest
 
 _FIELD = re.compile(r'(\w+)=("[^"]*"|\S+)')
 
+# The name of the campaign of a testbench that reads no program.
+NO_PROGRAM = "selftest"
+
+
+def program_args(program: Path | None) -> list[str]:
+    """How the testbench is given the program: as +program=, if there is one."""
+    return [f"+program={program.resolve()}"] if program else []
+
 
 def parse_line(out: str, event: str) -> dict[str, str] | None:
     """The key=value fields of the last `FG <event>` line, or None."""
@@ -91,14 +99,20 @@ def _run(cmd: list[str], timeout: float) -> tuple[str, str | None]:
         return "", f"cannot run {cmd[0]}: {e.strerror}"
 
 
-def golden_run(cfg: Config, program: Path, out_dir: Path) -> Golden:
+def golden_run(cfg: Config, program: Path | None, out_dir: Path) -> Golden:
     obs = out_dir / "golden.obs"
-    out, err = _run([str(sim_binary(cfg, GOLDEN)), f"+program={program}", "--quiet", "--obs-out",
-                     str(obs)], cfg.wall_timeout)
+    out, err = _run([str(sim_binary(cfg, GOLDEN)), *program_args(program), "--quiet",
+                     "--obs-out", str(obs)], cfg.wall_timeout)
     end = parse_line(out, "END")
     if err or not end or end.get("result") != "PASS":
-        raise RuntimeError(f"the program does not pass on the simulator without faults "
-                           f"({err}):\n{out}")
+        what = "the program does" if program else \
+            "the testbench, given no program, does"
+        hint = "" if program else \
+            ("\nIf the testbench reads a program, give it, or list it as `programs` in "
+             "[campaign] of the configuration.")
+        raise RuntimeError(f"{what} not pass on the simulator without faults "
+                           f"({err or 'result ' + (end or {}).get('result', 'none')}):\n"
+                           f"{out}{hint}")
     cycles = int(end["cycle"])
     reports = [(int(c), int(t)) for c, t in
                re.findall(r"^FG TEST cycle=(\d+) test=(\d+)", out, re.M)]
@@ -118,8 +132,9 @@ def golden_run(cfg: Config, program: Path, out_dir: Path) -> Golden:
     return golden
 
 
-def good_run(cfg: Config, chunk: str, program: Path, golden: Golden) -> tuple[bool, str]:
-    out, err = _run([str(sim_binary(cfg, chunk)), f"+program={program}", "--quiet", "--obs-ref",
+def good_run(cfg: Config, chunk: str, program: Path | None,
+             golden: Golden) -> tuple[bool, str]:
+    out, err = _run([str(sim_binary(cfg, chunk)), *program_args(program), "--quiet", "--obs-ref",
                      str(golden.obs_file), "--max-cycles", str(golden.max_cycles),
                      *golden.monitor], cfg.wall_timeout)
     end = parse_line(out, "END")
@@ -169,11 +184,11 @@ def force_signal(signal: str, bit: int, sa: int, chunk: str) -> tuple[str, int, 
     return signal, bit, sa
 
 
-def _fault_run(cfg: Config, program: Path, golden: Golden, fault: tuple,
+def _fault_run(cfg: Config, program: Path | None, golden: Golden, fault: tuple,
                force) -> tuple[int, dict]:
     fault_id, signal, bit, sa, chunk = fault
     signal, bit, value = force(signal, bit, sa, chunk)
-    out, err = _run([str(sim_binary(cfg, chunk)), f"+program={program}", "--quiet", "--obs-ref",
+    out, err = _run([str(sim_binary(cfg, chunk)), *program_args(program), "--quiet", "--obs-ref",
                      str(golden.obs_file), "--max-cycles", str(golden.max_cycles),
                      "--inject-signal", signal, "--inject-bit", str(bit), "--inject-type",
                      str(value), *golden.monitor], cfg.wall_timeout)
@@ -199,7 +214,7 @@ _RESULT_COLS = ["outcome", "end_result", "end_cycle", "value", "test", "obs_diff
                 "obs_first_diff", "inject_cycle", "detail", "monitor"]
 
 
-def run(cfg: Config, program: Path, name: str, jobs: int, only_chunks: list[str] | None,
+def run(cfg: Config, program: Path | None, name: str, jobs: int, only_chunks: list[str] | None,
         limit: int | None, fresh: bool = False, force=force_signal,
         command: str = "faultgrade", number: str = "", discard_stale: bool = False) -> int:
     """`force` turns a fault into the bit the simulator forces, and the value.
@@ -213,7 +228,6 @@ def run(cfg: Config, program: Path, name: str, jobs: int, only_chunks: list[str]
     simulators built from other sources or with another fault list are then
     discarded rather than refused."""
     given = program
-    program = program.resolve()
     out_dir = campaign_dir(cfg, name)
     out_dir.mkdir(parents=True, exist_ok=True)
     if fresh:
@@ -227,7 +241,8 @@ def run(cfg: Config, program: Path, name: str, jobs: int, only_chunks: list[str]
         return f"{number}{i} {text}" if number else f"{i}. {text}"
 
     if not number:
-        print(f"Campaign {name}: {ui.shown(given)}, results in {ui.shown(out_dir)}")
+        print(f"Campaign {name}: {ui.shown(given) if given else 'no program'}, results in "
+              f"{ui.shown(out_dir)}")
 
     ui.begin(label(1, "Golden run"), indent)
     golden = golden_run(cfg, program, out_dir)
@@ -237,13 +252,15 @@ def run(cfg: Config, program: Path, name: str, jobs: int, only_chunks: list[str]
                 f"{golden.monitor_min} to "
                 f"{golden.monitor_max} cycles apart", sub)
 
-    sha = hashlib.sha256(program.read_bytes()).hexdigest()
+    # Without a program there is nothing to tell builds apart by.
+    sha = hashlib.sha256(program.read_bytes()).hexdigest() if program else ""
     inputs = stamps.simulators(cfg.sim_dir / GOLDEN)
     con = db.connect(out_dir / "results.db")
     prev = con.execute("SELECT sha256, inputs FROM program WHERE name = ?", (name,)).fetchone()
     stale = None
     if prev and prev[0] != sha:
-        stale = f"another build of the program {program.name}"
+        stale = (f"another build of the program {program.name}" if program
+                 else "a program, and this time there is none")
     elif prev and prev[1] and prev[1] != inputs:
         stale = "simulators built from other sources"
     if stale and discard_stale:
@@ -350,9 +367,17 @@ def run(cfg: Config, program: Path, name: str, jobs: int, only_chunks: list[str]
               f"once more.", file=sys.stderr)
         return 1
     if not number:
-        which = ui.shown(given) if name == given.stem else f"--name {name}"
-        print(f"Next: {command} report {which}")
+        print(f"Next: {command} report {which(given, name)}".rstrip())
     return 0
+
+
+def which(program: Path | None, name: str) -> str:
+    """What names the campaign on the command line: the program, if its
+    file name is the campaign's, else --name; nothing for the campaign of a
+    testbench without a program."""
+    if program is None:
+        return "" if name == NO_PROGRAM else f"--name {name}"
+    return ui.shown(program) if name == program.stem else f"--name {name}"
 
 
 def _discard(out_dir: Path) -> None:

@@ -84,7 +84,8 @@ faultgrade report <program>           # the full report; gate report for the gat
 
 With the programs listed as `programs` in `[campaign]` of the configuration,
 `faultgrade run` alone takes them all, one campaign each, and so does
-`faultgrade report`.
+`faultgrade report`. A testbench that has its test in itself needs no program:
+then `faultgrade run` alone runs the campaign `selftest` without one.
 
 `faultgrade status` shows how far each flow has got, what is not current, and
 the command to go on with.

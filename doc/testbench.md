@@ -107,6 +107,10 @@ Software can use the values as they are in
 `+program=<file>`. What is in it is the testbench's business: a memory image, a
 list of patterns, a seed. The campaign only keeps its hash.
 
+A testbench that has its test in itself needs no program. Given none, and none
+listed in the configuration, `faultgrade run` runs it without `+program=`, in a
+campaign called `selftest`.
+
 ```systemverilog
 initial begin
   string file;

@@ -12,7 +12,7 @@ from pathlib import Path
 
 
 _PROGRAM_HELP = ("the program, which the testbench gets as +program=; default: the programs "
-                 "of [campaign] in the configuration")
+                 "of [campaign] in the configuration, or none if it lists none")
 
 
 def _campaign_options(p):
@@ -28,7 +28,8 @@ def _name_options(p):
     """Which campaign: the program it ran, or its name, as `run` has them."""
     p.add_argument("program", type=Path, nargs="?",
                    help="the program the campaign ran, whose file name is the campaign's; "
-                        "default: the programs of [campaign] in the configuration")
+                        "default: the programs of [campaign] in the configuration, or "
+                        "the campaign without a program")
     p.add_argument("--name", help="name of the campaign, as given to `run` or `campaign`")
 
 
@@ -41,8 +42,9 @@ def _programs(cfg, args) -> tuple[list[tuple[Path | None, str]], bool]:
             getattr(args, "gate_cmd", "report") in ("report", "fmeda"):
         return [(None, args.name)], False
     if not cfg.programs:
-        raise RuntimeError("which program: give one, or list them as `programs` in [campaign] "
-                           "of the configuration")
+        # A testbench that reads no program.
+        from .campaign import NO_PROGRAM
+        return [(None, args.name or NO_PROGRAM)], False
     if args.name:
         if len(cfg.programs) > 1:
             raise RuntimeError("--name names one campaign, and the configuration lists "

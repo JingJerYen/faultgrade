@@ -183,7 +183,7 @@ def _simulators(cfg: Config, number: str, log: Path, jobs: int,
 def _campaign_and_coverage(cfg: Config, program: Path, name: str, jobs: int, fresh: bool,
                            number: int, log: Path, **kw) -> int:
     from . import campaign, report
-    ui.step(f"{number}. Campaign {name}", ui.shown(program))
+    ui.step(f"{number}. Campaign {name}", ui.shown(program) if program else "no program")
     rc = campaign.run(cfg, program, name, jobs, None, None, fresh, number=f"{number}.",
                       discard_stale=True, **kw)
     if rc:
@@ -195,10 +195,10 @@ def _campaign_and_coverage(cfg: Config, program: Path, name: str, jobs: int, fre
     return 0
 
 
-def _check_programs(programs: list[tuple[Path, str]]) -> None:
+def _check_programs(programs: list[tuple[Path | None, str]]) -> None:
     """Before any step: every program is there. faultgrade does not make them."""
     for program, _ in programs:
-        if not program.is_file():
+        if program and not program.is_file():
             raise RuntimeError(f"there is no program {ui.shown(program)}; it has to be made "
                                f"before the campaign")
     names = [n for _, n in programs]
@@ -213,7 +213,7 @@ def _footer(command: str, programs: list[tuple[Path, str]], listed: bool, log: P
         print(f"Full report: {command}")
     else:
         for program, name in programs:
-            print(f"Full report: {command} {_which(program, name)}")
+            print(f"Full report: {command} {_which(program, name)}".rstrip())
     print(f"Log:         {ui.shown(log)}")
 
 
@@ -224,7 +224,7 @@ def run_rtl(cfg: Config, programs: list[tuple[Path, str]], jobs: int, fresh: boo
     _check_programs(programs)
     log = cfg.build / "faultgrade.log"
     log.parent.mkdir(parents=True, exist_ok=True)
-    log.write_text(f"faultgrade {__version__} run {' '.join(str(p) for p, _ in programs)}\n")
+    log.write_text(f"faultgrade {__version__} run {' '.join(str(p or '') for p, _ in programs)}\n")
     _header(cfg)
 
     from .partition import read_manifest
@@ -284,7 +284,7 @@ def run_gate(rtl: Config, cfg: Config, programs: list[tuple[Path, str]], jobs: i
     log = cfg.build / "faultgrade.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     log.write_text(f"faultgrade {__version__} run --gate "
-                   f"{' '.join(str(p) for p, _ in programs)}\n")
+                   f"{' '.join(str(p or '') for p, _ in programs)}\n")
     _header(rtl)
 
     if not _simulators(rtl, "1. RTL golden simulator", log, jobs, only_golden=True):
@@ -323,9 +323,9 @@ def run_gate(rtl: Config, cfg: Config, programs: list[tuple[Path, str]], jobs: i
         with _logged(log, f"5. Netlist against the RTL on {program}"):
             same = check.against_rtl(rtl, cfg, program)
         if not same:
-            ui.end(f"they DIFFER on {ui.shown(program)}; see {ui.shown(log)}")
+            ui.end(f"they DIFFER on {_named(program)}; see {ui.shown(log)}")
             return 1
-    ui.end("identical on " + (ui.shown(programs[0][0]) if len(programs) == 1
+    ui.end("identical on " + (_named(programs[0][0]) if len(programs) == 1
                               else f"all {len(programs)} programs"))
     force = sites.forcer(cfg, read_manifest(cfg))
     number = 6
@@ -371,8 +371,13 @@ def list_gate_faults(cfg: Config) -> list[dict]:
     return chunks
 
 
-def _which(program: Path, name: str) -> str:
-    return ui.shown(program) if name == program.stem else f"--name {name}"
+def _which(program: Path | None, name: str) -> str:
+    from .campaign import which
+    return which(program, name)
+
+
+def _named(program: Path | None) -> str:
+    return ui.shown(program) if program else "the testbench without a program"
 
 
 # faultgrade status
@@ -441,6 +446,10 @@ def _campaigns(cfg: Config) -> list[tuple[str, Path | None]]:
     found = [(p.stem, p) for p in cfg.programs]
     there = sorted(p.parent.name for p in campaign_dir(cfg, "x").parent.glob("*/results.db"))
     found += [(n, None) for n in there if n not in {n for n, _ in found}]
+    if not found:
+        # What `run` does with no program.
+        from .campaign import NO_PROGRAM
+        found = [(NO_PROGRAM, None)]
     return found
 
 
@@ -465,9 +474,6 @@ def status(rtl: Config, gate: Config) -> int:
         ui.step("2. Waive analysis", f"not made; optional: {missing}")
     show("rtl", "3. Simulators", _sim_state(rtl))
     campaigns = _campaigns(rtl)
-    if not campaigns:
-        ui.step("4. Campaign", "none; give run a program, or list them in [campaign]")
-        todo["rtl"] = True
     for name, program in campaigns:
         show("rtl", f"4. Campaign {name}", _campaign_state(rtl, name, program))
 
@@ -488,12 +494,14 @@ def status(rtl: Config, gate: Config) -> int:
             show("gate", f"4. Campaign {name}", _campaign_state(gate, name, program))
 
     print()
-    program = "" if rtl.programs else " <program>"
+    # Campaigns there are but not listed were given their program by hand.
+    from .campaign import NO_PROGRAM
+    program = "" if rtl.programs or [n for n, _ in campaigns] == [NO_PROGRAM] else " <program>"
     if todo["rtl"]:
         print(f"Next: faultgrade run{program}")
     elif todo["gate"]:
         print(f"Next: faultgrade run --gate{program}")
     else:
-        print("Next: faultgrade report" + ("" if rtl.programs else " <program>")
+        print("Next: faultgrade report" + program
               + (", faultgrade gate report" if gate.build.exists() else ""))
     return 0

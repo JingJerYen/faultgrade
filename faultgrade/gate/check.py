@@ -16,34 +16,35 @@ import tempfile
 from pathlib import Path
 
 from ..build import GOLDEN, sim_binary
-from ..campaign import _run, parse_line
+from ..campaign import _run, parse_line, program_args
 from ..config import Config
 
 
-def against_rtl(rtl: Config, gate: Config, program: Path) -> bool:
+def against_rtl(rtl: Config, gate: Config, program: Path | None) -> bool:
     rtl_sim = sim_binary(rtl, GOLDEN)
     if not rtl_sim.exists():
         print(f"netlist not compared with the RTL: no RTL simulator at {rtl_sim} "
               f"(`faultgrade build --golden` builds it)", flush=True)
         return True
-    program = program.resolve()
+    args = program_args(program)
+    what = program.name if program else "the testbench without a program"
     with tempfile.TemporaryDirectory() as tmp:
         obs = Path(tmp) / "rtl.obs"
-        out, err = _run([str(rtl_sim), f"+program={program}", "--quiet", "--obs-out", str(obs)],
+        out, err = _run([str(rtl_sim), *args, "--quiet", "--obs-out", str(obs)],
                         rtl.wall_timeout)
         ref = parse_line(out, "END")
         if err or not ref:
             print(f"error: the RTL simulator gave no result ({err})", flush=True)
             return False
-        out, err = _run([str(sim_binary(gate, GOLDEN)), f"+program={program}", "--quiet",
+        out, err = _run([str(sim_binary(gate, GOLDEN)), *args, "--quiet",
                          "--obs-ref", str(obs)], gate.wall_timeout)
         end = parse_line(out, "END")
     same = (not err and end is not None and end.get("obs") == "same"
             and all(end.get(k) == ref.get(k) for k in ("result", "cycle", "value")))
     if same:
-        print(f"netlist and RTL agree on {program.name}: {ref['result']} after {ref['cycle']} "
+        print(f"netlist and RTL agree on {what}: {ref['result']} after {ref['cycle']} "
               f"cycles, the design's outputs the same in every one", flush=True)
     else:
-        print(f"error: the netlist does not behave like the RTL on {program.name}.\n"
+        print(f"error: the netlist does not behave like the RTL on {what}.\n"
               f"  RTL:     {ref}\n  netlist: {end or err}", flush=True)
     return same

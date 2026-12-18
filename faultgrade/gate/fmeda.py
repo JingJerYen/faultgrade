@@ -156,7 +156,7 @@ def _sources(cfg: Config, con, name: str, rows: list[dict]) -> list[tuple[str, o
              "campaign does not record the commits it was run from, nor its date: the hashes "
              "below say what it was run on."),
         ("Program", name),
-        ("Program, SHA-256", sha),
+        ("Program, SHA-256", sha or "none: the testbench reads no program"),
         ("Program, cycles without a fault", cycles),
         ("Netlist, SHA-256 of golden.sv", _sha256(netlist_dir(cfg) / "golden.sv")),
         ("Netlist, synthesised by", _yosys(cfg)),

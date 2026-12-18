@@ -95,7 +95,8 @@ How a run is classified is in [report.md](report.md#the-outcomes).
 for each; what the steps themselves print goes to `faultgrade.log` in the
 build directory. Without a program it takes those listed as `programs` in
 `[campaign]` of the configuration, and has a campaign and a coverage step for
-each.
+each. If the configuration lists none, the testbench is run without a program,
+in a campaign called `selftest`.
 
 ```
 1. Fault list .......................... 880 faults, 4 groups; up to date
