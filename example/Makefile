@@ -2,9 +2,10 @@
 # Licensed under the Apache License, Version 2.0, see LICENSE for details.
 # SPDX-License-Identifier: Apache-2.0
 
-# Both flows from start to report: make -C example rtl, make -C example gate,
-# and then the workbook: make -C example fmeda. All but the first need Yosys; the
-# first leaves the analysis of faults without effect out if YOSYS is not set.
+# Both flows from start to report: make -C example rtl, make -C example gate.
+# The gate-level one needs Yosys, and makes the FMEDA workbook if openpyxl is
+# there; the RTL one leaves the analysis of faults without effect out without
+# Yosys. `make -C example fmeda` makes the workbook again.
 
 PYTHON  ?= python3
 ifdef YOSYS
@@ -14,23 +15,15 @@ FG      := PYTHONPATH=.. $(PYTHON) -m faultgrade
 PROGRAM := build/selftest.hex
 
 .PHONY: rtl gate fmeda clean
+# faultgrade.toml lists the program, so `run` needs no more.
 rtl: $(PROGRAM)
-	$(FG) faults
-	$(if $(YOSYS),$(FG) waive)
-	$(FG) build
-	$(FG) run $(PROGRAM)
-	$(FG) report --name selftest
+	$(FG) run
 
 gate: $(PROGRAM)
-	$(FG) build --golden
-	$(FG) gate netlist
-	$(FG) gate faults
-	$(FG) gate build
-	$(FG) gate run $(PROGRAM)
-	$(FG) gate report --name selftest
+	$(FG) run --gate
 
 fmeda:
-	$(FG) gate fmeda --name selftest
+	$(FG) gate fmeda $(PROGRAM)
 
 $(PROGRAM): selftest.py
 	@mkdir -p build

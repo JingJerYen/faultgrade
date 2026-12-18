@@ -35,7 +35,7 @@ import zipfile
 from pathlib import Path
 
 from .. import __version__, db, waive
-from ..campaign import campaign_dir
+from ..campaign import campaign_db
 from ..config import PACKAGE, Config, Fmeda
 from . import netlist_dir
 from .report import blocks
@@ -872,11 +872,7 @@ def _write_book(path: Path, parts: list[dict], rows: list[dict],
 
 
 def run(cfg: Config, name: str, out: Path | None = None) -> int:
-    path = campaign_dir(cfg, name) / "results.db"
-    if not path.exists():
-        print(f"error: no campaign database at {path}", file=sys.stderr)
-        return 1
-    con = db.connect(path)
+    con = db.connect(campaign_db(cfg, name, "faultgrade run --gate"))
     # As in the report: the analysis may have been run again since.
     db.load_waive(con, waive.read(cfg.faults_dir / "waive.csv"))
     wrong = con.execute("SELECT COUNT(*) FROM waive w JOIN result r ON r.fault_id = w.fault_id "

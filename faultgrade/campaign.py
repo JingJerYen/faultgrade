@@ -33,10 +33,10 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import db, waive
+from . import db, stamps, ui, waive
 from .build import GOLDEN, sim_binary
 from .config import Config, cpus
-from .partition import read_manifest
+from .partition import chunk_of, read_manifest
 
 _FIELD = re.compile(r'(\w+)=("[^"]*"|\S+)')
 
@@ -52,6 +52,18 @@ def parse_line(out: str, event: str) -> dict[str, str] | None:
 
 def campaign_dir(cfg: Config, name: str) -> Path:
     return cfg.build / "campaign" / name
+
+
+def campaign_db(cfg: Config, name: str, run_command: str = "faultgrade run") -> Path:
+    """The results of the campaign `name`. If there are none, the error names
+    the campaigns there are: a common slip is a path where the name belongs."""
+    path = campaign_dir(cfg, name) / "results.db"
+    if path.exists():
+        return path
+    there = sorted(p.parent.name for p in (cfg.build / "campaign").glob("*/results.db"))
+    found = (f"there is: {', '.join(there)}" if there
+             else f"there is none yet; `{run_command} <program>` makes one")
+    raise RuntimeError(f"no campaign '{name}' in {ui.shown(cfg.build / 'campaign')}; {found}")
 
 
 @dataclass
@@ -85,7 +97,8 @@ def golden_run(cfg: Config, program: Path, out_dir: Path) -> Golden:
                      str(obs)], cfg.wall_timeout)
     end = parse_line(out, "END")
     if err or not end or end.get("result") != "PASS":
-        raise RuntimeError(f"the program does not pass on the golden simulator ({err}):\n{out}")
+        raise RuntimeError(f"the program does not pass on the simulator without faults "
+                           f"({err}):\n{out}")
     cycles = int(end["cycle"])
     reports = [(int(c), int(t)) for c, t in
                re.findall(r"^FG TEST cycle=(\d+) test=(\d+)", out, re.M)]
@@ -115,7 +128,7 @@ def good_run(cfg: Config, chunk: str, program: Path, golden: Golden) -> tuple[bo
     same = (end.get("result") == "PASS" and int(end["cycle"]) == golden.cycles
             and end.get("value") == golden.value and end.get("obs") == "same"
             and end.get("monitor", "pass") == "pass")
-    return same, "" if same else f"differs from the golden run: {end}"
+    return same, "" if same else f"differs from the run without a fault: {end}"
 
 
 def classify(out: str, err: str | None) -> dict:
@@ -175,10 +188,9 @@ def _load_faults(con, manifest: list[dict]) -> bool:
             for s in csv.DictReader(f):
                 for bit in range(int(s["width"])):
                     for sa in (0, 1):
-                        rows.append((s["path"], bit, sa, s["unit"], s["module"], s["var"],
-                                     c["name"]))
-    con.executemany("INSERT OR IGNORE INTO fault (signal, bit, sa, unit, module, var, chunk) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?)", rows)
+                        rows.append((s["path"], bit, sa, s["unit"], s["module"], s["var"]))
+    con.executemany("INSERT OR IGNORE INTO fault (signal, bit, sa, unit, module, var) "
+                    "VALUES (?, ?, ?, ?, ?, ?)", rows)
     con.commit()
     return con.execute("SELECT COUNT(*) FROM fault").fetchone()[0] == len(rows)
 
@@ -188,69 +200,119 @@ _RESULT_COLS = ["outcome", "end_result", "end_cycle", "value", "test", "obs_diff
 
 
 def run(cfg: Config, program: Path, name: str, jobs: int, only_chunks: list[str] | None,
-        limit: int | None, fresh: bool = False, force=force_signal) -> int:
+        limit: int | None, fresh: bool = False, force=force_signal,
+        command: str = "faultgrade", number: str = "", discard_stale: bool = False) -> int:
     """`force` turns a fault into the bit the simulator forces, and the value.
     The gate-level flow passes its own: there a fault is a pin of a cell, and
-    what is forced is a bit of the netlist's stuck-at vectors."""
+    what is forced is a bit of the netlist's stuck-at vectors.
+
+    `command` is how the flow is called, for the next step that the end of the
+    output names. `number` is put before the numbers of the steps ("4." makes
+    them 4.1, 4.2, 4.3) when the campaign is a step of `faultgrade run`, which
+    also passes `discard_stale`: results got from another program, from
+    simulators built from other sources or with another fault list are then
+    discarded rather than refused."""
+    given = program
     program = program.resolve()
     out_dir = campaign_dir(cfg, name)
     out_dir.mkdir(parents=True, exist_ok=True)
     if fresh:
-        for old in out_dir.glob("results.db*"):
-            old.unlink()
+        _discard(out_dir)
     manifest = read_manifest(cfg)
     jobs = jobs or cpus()
+    indent = 3 if number else 0
+    sub = indent + (4 if number else 3)   # under the text of a step's label
 
-    print(f"golden run of {program.name}", flush=True)
+    def label(i: int, text: str) -> str:
+        return f"{number}{i} {text}" if number else f"{i}. {text}"
+
+    if not number:
+        print(f"Campaign {name}: {ui.shown(given)}, results in {ui.shown(out_dir)}")
+
+    ui.begin(label(1, "Golden run"), indent)
     golden = golden_run(cfg, program, out_dir)
-    print(f"  {golden.cycles} cycles; a faulty run is cut off at {golden.max_cycles}",
-          flush=True)
+    ui.end(f"PASS in {golden.cycles} cycles; hang limit {golden.max_cycles} cycles")
     if golden.monitor:
-        print(f"  the monitor wants {len(golden.tests)} reports, each {golden.monitor_min} to "
-              f"{golden.monitor_max} cycles after the one before", flush=True)
+        ui.note(f"monitor: {len(golden.tests)} test{'s' * (len(golden.tests) != 1)}, "
+                f"{golden.monitor_min} to "
+                f"{golden.monitor_max} cycles apart", sub)
 
     sha = hashlib.sha256(program.read_bytes()).hexdigest()
+    inputs = stamps.simulators(cfg.sim_dir / GOLDEN)
     con = db.connect(out_dir / "results.db")
-    prev = con.execute("SELECT sha256 FROM program WHERE name = ?", (name,)).fetchone()
+    prev = con.execute("SELECT sha256, inputs FROM program WHERE name = ?", (name,)).fetchone()
+    stale = None
     if prev and prev[0] != sha:
-        print(f"error: {out_dir / 'results.db'} holds results of a different build of "
-              f"'{name}'. Pass --fresh to discard them, or another --name.", file=sys.stderr)
-        return 1
-    con.execute("INSERT OR REPLACE INTO program VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        stale = f"another build of the program {program.name}"
+    elif prev and prev[1] and prev[1] != inputs:
+        stale = "simulators built from other sources"
+    if stale and discard_stale:
+        con.close()
+        _discard(out_dir)
+        ui.note(f"the earlier results were got with {stale}; they are discarded", sub)
+        con = db.connect(out_dir / "results.db")
+    elif stale:
+        con.close()
+        raise RuntimeError(f"{ui.shown(out_dir / 'results.db')} holds results got with {stale}. "
+                           f"Pass --fresh to discard them, or another --name.")
+    con.execute("INSERT OR REPLACE INTO program VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (name, sha, golden.cycles, golden.value, golden.obs_hash, golden.max_cycles,
-                 golden.monitor_min, golden.monitor_max))
+                 golden.monitor_min, golden.monitor_max, inputs))
     con.execute("DELETE FROM test")
     con.executemany("INSERT OR IGNORE INTO test VALUES (?)", [(t,) for t in golden.tests])
     if not _load_faults(con, manifest):
-        print(f"error: {out_dir / 'results.db'} was made with a different fault list. "
-              f"Pass --fresh to discard it, or another --name.", file=sys.stderr)
-        return 1
+        if not discard_stale:
+            con.close()
+            raise RuntimeError(f"{ui.shown(out_dir / 'results.db')} was made with another fault "
+                               f"list. Pass --fresh to discard it, or another --name.")
+        con.close()
+        _discard(out_dir)
+        ui.note("the earlier results belong to another fault list; they are discarded", sub)
+        con = db.connect(out_dir / "results.db")
+        con.execute("INSERT INTO program VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (name, sha, golden.cycles, golden.value, golden.obs_hash,
+                     golden.max_cycles, golden.monitor_min, golden.monitor_max, inputs))
+        con.executemany("INSERT OR IGNORE INTO test VALUES (?)", [(t,) for t in golden.tests])
+        _load_faults(con, manifest)
     waived = db.load_waive(con, waive.read(cfg.faults_dir / "waive.csv"))
-    print(f"  {waived} faults are waived by the analysis; they are injected all the same",
-          flush=True)
 
     chunks = [c["name"] for c in manifest if not only_chunks or c["name"] in only_chunks]
-    print(f"good runs on {len(chunks)} simulators", flush=True)
+    ui.begin(label(2, "Fault-free check"), indent)
     with ThreadPoolExecutor(jobs) as pool:
         checks = list(pool.map(lambda c: (c, *good_run(cfg, c, program, golden)), chunks))
-    usable = []
+    usable = {chunk for chunk, ok, _ in checks if ok}
+    ui.end(f"{len(usable)} of {len(chunks)} fault simulator{'s' * (len(chunks) != 1)} "
+           f"identical to the golden run")
     for chunk, ok, detail in checks:
-        con.execute("INSERT OR REPLACE INTO chunk VALUES (?, ?, ?)", (chunk, int(ok), detail))
-        if ok:
-            usable.append(chunk)
-        else:
-            print(f"  {chunk}: NOT USED, {detail}", flush=True)
-    con.commit()
+        if not ok:
+            ui.note(f"{chunk} NOT USED: {detail}", sub)
 
+    # Which simulator runs a fault is decided now, from the list as it is cut
+    # at present, not from the time the fault came into the database.
+    where = chunk_of(manifest)
     todo: list[tuple] = []
-    for chunk in usable:
-        rows = con.execute(
-            "SELECT f.id, f.signal, f.bit, f.sa, f.chunk FROM fault f "
+    taken: dict[str, int] = {}
+    for fault_id, signal, bit, sa in con.execute(
+            "SELECT f.id, f.signal, f.bit, f.sa FROM fault f "
             "LEFT JOIN result r ON r.fault_id = f.id "
-            "WHERE f.chunk = ? AND r.fault_id IS NULL ORDER BY f.id", (chunk,)).fetchall()
-        todo.extend(rows[:limit] if limit else rows)
+            "WHERE r.fault_id IS NULL ORDER BY f.id"):
+        chunk = where[signal]
+        if chunk in usable and (not limit or taken.get(chunk, 0) < limit):
+            taken[chunk] = taken.get(chunk, 0) + 1
+            todo.append((fault_id, signal, bit, sa, chunk))
     total = con.execute("SELECT COUNT(*) FROM fault").fetchone()[0]
-    print(f"fault runs: {len(todo)} to do of {total} faults, {jobs} at a time", flush=True)
+    have = con.execute("SELECT COUNT(*) FROM result").fetchone()[0]
+    if todo:
+        ui.step(label(3, "Fault runs"), f"{len(todo)} of {total} faults to run, "
+                f"{jobs} jobs" + (f"; {have} have a result already" if have else ""), indent)
+    elif have == total:
+        ui.step(label(3, "Fault runs"), f"all {total} faults have a result; --fresh runs "
+                f"them again", indent)
+    else:
+        ui.step(label(3, "Fault runs"), f"{have} of {total} faults have a result; the "
+                f"others are not in the simulators used here", indent)
+    if waived:
+        ui.note(f"{waived} of them are waived; they are simulated all the same", sub)
 
     start = last = time.monotonic()
     done = 0
@@ -268,20 +330,31 @@ def run(cfg: Config, program: Path, name: str, jobs: int, only_chunks: list[str]
                     con.commit()
                     rate = done / (now - start)
                     left = (len(todo) - done) / rate if rate else 0
-                    print(f"  {done}/{len(todo)}  {rate:.0f} runs/s  about {left:.0f} s left",
-                          flush=True)
+                    ui.note(f"{done}/{len(todo)}  {rate:.0f} runs/s" + (
+                        f"  about {ui.duration(left)} left" if done < len(todo) else ""),
+                        sub + 2)
                     last = now
         except KeyboardInterrupt:
             for fut in futures:
                 fut.cancel()
             con.commit()
-            print("interrupted; run the same command again to continue", file=sys.stderr)
+            print("interrupted; the same command continues where it stopped", file=sys.stderr)
             return 130
     con.commit()
     con.close()
+    if todo:
+        ui.note(f"done in {ui.duration(time.monotonic() - start)}", sub)
     if len(usable) != len(chunks):
-        print(f"error: {len(chunks) - len(usable)} of {len(chunks)} simulators could not be "
-              f"used, so their faults have no result. Build them again (`faultgrade build`) "
-              f"and run this command once more.", file=sys.stderr)
+        print(f"error: {len(chunks) - len(usable)} of {len(chunks)} fault simulators could not "
+              f"be used, so their faults have no result. Build them again and run the campaign "
+              f"once more.", file=sys.stderr)
         return 1
+    if not number:
+        which = ui.shown(given) if name == given.stem else f"--name {name}"
+        print(f"Next: {command} report {which}")
     return 0
+
+
+def _discard(out_dir: Path) -> None:
+    for old in out_dir.glob("results.db*"):
+        old.unlink()

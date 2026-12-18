@@ -11,19 +11,51 @@ import sys
 from pathlib import Path
 
 
-def _run_options(p):
-    p.add_argument("program", type=Path, help="the program; the testbench gets it as +program=")
+_PROGRAM_HELP = ("the program, which the testbench gets as +program=; default: the programs "
+                 "of [campaign] in the configuration")
+
+
+def _campaign_options(p):
+    p.add_argument("program", type=Path, nargs="?", help=_PROGRAM_HELP)
     p.add_argument("--name", help="name of the campaign (default: file name)")
     p.add_argument("-j", "--jobs", type=int, default=0, help="simulations run at once")
-    p.add_argument("--chunk", action="append", help="only these chunks (repeatable)")
-    p.add_argument("--limit", type=int, help="at most this many faults per chunk")
+    p.add_argument("--group", action="append", help="only these groups (repeatable)")
+    p.add_argument("--limit", type=int, help="at most this many faults per group")
     p.add_argument("--fresh", action="store_true", help="discard earlier results of this name")
+
+
+def _name_options(p):
+    """Which campaign: the program it ran, or its name, as `run` has them."""
+    p.add_argument("program", type=Path, nargs="?",
+                   help="the program the campaign ran, whose file name is the campaign's; "
+                        "default: the programs of [campaign] in the configuration")
+    p.add_argument("--name", help="name of the campaign, as given to `run` or `campaign`")
+
+
+def _programs(cfg, args) -> tuple[list[tuple[Path | None, str]], bool]:
+    """The programs a command is about, each with the name of its campaign,
+    and whether they are those of the configuration."""
+    if args.program:
+        return [(args.program, args.name or args.program.stem)], False
+    if args.name and args.cmd in ("report", "gate") and \
+            getattr(args, "gate_cmd", "report") in ("report", "fmeda"):
+        return [(None, args.name)], False
+    if not cfg.programs:
+        raise RuntimeError("which program: give one, or list them as `programs` in [campaign] "
+                           "of the configuration")
+    if args.name:
+        if len(cfg.programs) > 1:
+            raise RuntimeError("--name names one campaign, and the configuration lists "
+                               f"{len(cfg.programs)} programs; give the program as well")
+        return [(cfg.programs[0], args.name)], True
+    return [(p, p.stem) for p in cfg.programs], True
 
 
 def _build_options(p):
     p.add_argument("-j", "--jobs", type=int, default=0, help="simulators built at once")
     p.add_argument("--golden", action="store_true", help="only the one without faults")
-    p.add_argument("--chunk", action="append", help="besides it, only these (repeatable)")
+    p.add_argument("--group", action="append", help="besides it, only the simulators of "
+                   "these groups (repeatable)")
 
 
 def _parser():
@@ -36,89 +68,100 @@ def _parser():
     sub = ap.add_subparsers(dest="cmd", metavar="command")
     sub.required = True
 
+    p = sub.add_parser("run", help="every step of the flow, each only if needed")
+    p.add_argument("program", type=Path, nargs="?", help=_PROGRAM_HELP)
+    p.add_argument("--gate", action="store_true", help="the gate-level flow, not the RTL one")
+    p.add_argument("--name", help="name of the campaign (default: file name)")
+    p.add_argument("-j", "--jobs", type=int, default=0, help="simulations run at once")
+    p.add_argument("--fresh", action="store_true", help="discard earlier results of this name")
+
+    # The steps one by one.
     sub.add_parser("tools", help="show which tools would be used, and whether they will do")
-    sub.add_parser("faults", help="list the fault sites and cut them into chunks")
+    sub.add_parser("faults", help="list the fault sites and cut them into groups")
     sub.add_parser("waive", help="find the faults that cannot have any effect (needs Yosys)")
-    _build_options(sub.add_parser("build", help="build the golden simulator and one per chunk"))
-    _run_options(sub.add_parser("run", help="run the fault campaign for one program"))
+    _build_options(sub.add_parser("build", help="build the golden simulator and one per group"))
+    _campaign_options(sub.add_parser("campaign", help="run the fault campaign for one program"))
     p = sub.add_parser("report", help="print the coverage of one program")
-    p.add_argument("--name", required=True)
+    _name_options(p)
     p.add_argument("--csv", type=Path, help="also write one row per fault here")
 
     # The gate-level flow: the same steps, on a netlist of the design.
-    p = sub.add_parser("gate", help="the gate-level flow; `gate -h` lists its steps")
+    p = sub.add_parser("gate", help="the steps of the gate-level flow; `gate -h` lists them")
     gate = p.add_subparsers(dest="gate_cmd", metavar="step")
     gate.required = True
     gate.add_parser("netlist", help="synthesise the design to a gate netlist (needs Yosys)")
-    gate.add_parser("faults", help="list every pin of every cell and cut the list into chunks")
-    _build_options(gate.add_parser("build", help="build the golden simulator and one per chunk"))
-    _run_options(gate.add_parser("run", help="run the fault campaign for one program"))
+    gate.add_parser("faults", help="list every pin of every cell and cut the list into groups")
+    _build_options(gate.add_parser("build", help="build the golden simulator and one per group"))
+    _campaign_options(gate.add_parser("campaign", help="run the fault campaign for one program"))
     p = gate.add_parser("report", help="print the coverage of one program")
-    p.add_argument("--name", required=True)
+    _name_options(p)
     p.add_argument("--csv", type=Path, help="also write one row per fault here")
     p.add_argument("--blocks-csv", type=Path, help="also write one row per instance here")
     p = gate.add_parser("fmeda", help="write the FMEDA workbook of one program")
-    p.add_argument("--name", required=True)
+    _name_options(p)
     p.add_argument("--out", type=Path, help="write it to this directory, not <build>/gate/fmeda")
     return ap
 
 
-def _list_faults(cfg) -> int:
-    from . import enumerate as enum
-    from . import partition
-    signals = enum.enumerate_signals(cfg)
-    enum.write_signals(signals, cfg.faults_dir / "signals.csv")
-    print(enum.summary(signals))
-    if not any(s.status == "ok" for s in signals):
-        raise RuntimeError(f"there is no signal below {cfg.top}.{cfg.scope}; `scope` in [design] "
-                           f"is the path of an instance")
-    chunks = partition.partition(signals, cfg.chunk_signals)
-    partition.write(chunks, cfg)
-    print(f"{len(chunks)} chunks of up to {cfg.chunk_signals} signals, in {cfg.faults_dir}")
-    stale = cfg.faults_dir / "waive.csv"
-    if stale.exists():
-        stale.unlink()
-        print("the waive list belonged to the old fault list and was removed; "
-              "run `waive` again")
-    return 0
-
-
 def _main(args) -> int:
-    from . import config
+    from . import config, flow
     cfg = config.load(args.config, args.build_dir, args.defines)
+
+    if args.cmd == "run":
+        programs, listed = _programs(cfg, args)
+        if args.gate:
+            from .gate import gate_config
+            return flow.run_gate(cfg, gate_config(cfg), programs, args.jobs, args.fresh, listed)
+        return flow.run_rtl(cfg, programs, args.jobs, args.fresh, listed)
 
     if args.cmd == "gate":
         from . import gate
-        return gate.main(cfg, args)
+        return gate.main(cfg, args, _programs)
 
     if args.cmd == "faults":
-        return _list_faults(cfg)
+        flow.list_faults(cfg)
+        return 0
 
+    flow.warn_stale(cfg, args.cmd)
     if args.cmd == "waive":
-        from . import waive
-        return waive.run(cfg)
+        return flow.waive_faults(cfg)
 
     if args.cmd == "build":
         from . import build
-        return 1 if build.build_all(cfg, args.jobs, [] if args.golden else args.chunk) else 0
+        return 1 if build.build_all(cfg, args.jobs, [] if args.golden else args.group) else 0
 
-    if args.cmd == "run":
+    if args.cmd == "campaign":
         from . import campaign
-        return campaign.run(cfg, args.program, args.name or args.program.stem, args.jobs,
-                            args.chunk, args.limit, args.fresh)
+        rc = 0
+        for program, name in _programs(cfg, args)[0]:
+            rc = rc or campaign.run(cfg, program, name, args.jobs, args.group, args.limit,
+                                    args.fresh)
+        return rc
 
     from . import report
-    return report.report(cfg, args.name, args.csv)
+    rc = 0
+    programs = _programs(cfg, args)[0]
+    if args.csv and len(programs) > 1:
+        raise RuntimeError("--csv writes one campaign; give the program as well")
+    for i, (_, name) in enumerate(programs):
+        if i:
+            print()
+        flow.warn_old_results(cfg, name)
+        rc = max(rc, report.report(cfg, name, args.csv))
+    return rc
 
 
 def main(argv=None) -> int:
-    args = _parser().parse_args(argv)
+    ap = _parser()
+    args = ap.parse_args(argv)
     if args.cmd == "tools":
         from . import tools
         return tools.main()
     try:
         return _main(args)
     except RuntimeError as e:
+        from . import ui
+        ui.close()
         print(f"error: {e}", file=sys.stderr)
         return 1
     except ModuleNotFoundError as e:

@@ -7,13 +7,15 @@ along is in [testbench.md](testbench.md), how to read the result in
 
 | step | command | does | writes to the build directory |
 | --- | --- | --- | --- |
-| fault list | `faultgrade faults` | lists the fault sites, cuts them into chunks | `faults/` |
+| fault list | `faultgrade faults` | lists the fault sites, cuts them into groups | `faults/` |
 | analysis | `faultgrade waive` | finds the faults without effect (optional) | `faults/waive.csv`, `analysis/` |
-| simulators | `faultgrade build` | one fault-free, one per chunk | `sim/` |
-| campaign | `faultgrade run` | one run per fault | `campaign/<name>/results.db` |
+| simulators | `faultgrade build` | one fault-free, one per group | `sim/` |
+| campaign | `faultgrade campaign` | one run per fault | `campaign/<name>/results.db` |
 | report | `faultgrade report` | the tables | |
 
-`faultgrade/` is the code, one module per step.
+`faultgrade run <program>` does them all, each only if it has to; see
+[All steps at once](#all-steps-at-once). `faultgrade/` is the code, one
+module per step.
 
 This is the flow at RTL level: a fault site is a bit of a signal. The same
 campaign on a gate netlist, where a fault site is a pin of a cell, is a flow
@@ -41,8 +43,8 @@ Signals matching `exclude` are left out, and each fault is put under the first
 A signal can only be forced if Verilator was told so when the model was built,
 with `forceable` in a `.vlt` file, and every such signal makes the model
 slower: with all of them forceable the model is about a thousand times slower
-than with none. The signals are therefore cut into chunks of `chunk_signals`
-(50) variables, and each chunk becomes a simulator of its own. A module's
+than with none. The signals are therefore cut into groups of `group_signals`
+(50) variables, and each group becomes a simulator of its own. A module's
 variable is forceable in all instances of the module or in none, so the
 instances stay together; an array counts once.
 
@@ -55,7 +57,7 @@ simulator whose sources and options have not changed is left as it is.
 
 ## A campaign
 
-`faultgrade run <program>` does three things, then classifies each run
+`faultgrade campaign <program>` does three things, then classifies each run
 and stores the result.
 
 ![A campaign](img/campaign.svg)
@@ -67,20 +69,59 @@ and stores the result.
    and the monitor's window is `monitor_window` applied to the
    shortest and the longest time between two of its reports: half the
    shortest to one and a half times the longest.
-2. **A check of every simulator.** Each chunk's simulator runs the program
+2. **A check of every simulator.** Each group's simulator runs the program
    without a fault and must behave exactly like `golden`: same result, same
    length, same outputs in every cycle, and a pass from the monitor. One that
    does not is not used: its faults get no result, the campaign fails, and the
    report counts them as not detected.
-3. **One run per fault**, on the simulator of its chunk. The fault is forced
+3. **One run per fault**, on the simulator of its group. The fault is forced
    through VPI and read back to make sure it took.
 
 Results go into the database as they come in. A campaign that was interrupted
-continues where it stopped; `--fresh` starts over, which is needed after the
-program or the fault list has changed. `--chunk` and `--limit` limit a run to
-some chunks or to a number of faults per chunk, for a quick look.
+continues where it stopped; `--fresh` starts over. The database keeps what its
+results were got with: the program, the fault list, and a digest of the files
+the simulators were built from. If one of them has changed since, the campaign
+refuses to add to it and asks for `--fresh`; within `faultgrade run` the old
+results are discarded instead. Which group a fault is simulated in is not kept:
+it is looked up when the fault is run, so the list can be cut again without
+losing a result. `--group` and `--limit` limit a run to some groups or to a
+number of faults per group, for a quick look.
 
 How a run is classified is in [report.md](report.md#the-outcomes).
+
+## All steps at once
+
+`faultgrade run <program>` goes through the steps in order and prints a line
+for each; what the steps themselves print goes to `faultgrade.log` in the
+build directory. Without a program it takes those listed as `programs` in
+`[campaign]` of the configuration, and has a campaign and a coverage step for
+each.
+
+```
+1. Fault list .......................... 880 faults, 4 groups; up to date
+2. Waive analysis ...................... 32 faults without effect; up to date
+3. Simulators .......................... 1 golden, 4 fault simulators; up to date
+4. Campaign selftest ................... build/selftest.hex
+   4.1 Golden run ...................... PASS in 219 cycles; hang limit 1438 cycles
+   4.2 Fault-free check ................ 4 of 4 fault simulators identical to the golden run
+   4.3 Fault runs ...................... 880 of 880 faults to run, 16 jobs
+5. Coverage selftest ................... detected 835 of 880 faults (94.89 %); ...
+```
+
+A step is done again only if its result is not current. The fault list and the
+analysis keep, in `stamps/`, a digest of what they were made from: the source
+files and those in the directories of included files, the macros, the fields
+of the configuration they use. Which tools are used is left out, since that
+depends on the environment: after changing to another Yosys, run `waive` and
+`gate netlist` again by hand. A simulator is current when nothing Verilator
+read for it is newer than it and its command line is the same. A campaign
+continues unless its results were got with something else, as above. A fault list made again from changed sources
+that comes out the same leaves the files as they were, so no simulator is
+built again for it.
+
+Without Yosys the analysis is skipped, and a waive list that is not current is
+removed rather than used. Each step can still be run on its own; it then says
+when a step it rests on is not current, and goes on.
 
 ## Faults without effect
 

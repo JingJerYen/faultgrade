@@ -99,13 +99,14 @@ class Config:
     extra_defines: tuple[str, ...]
     verilator_flags: tuple[str, ...]
     exclude: tuple[str, ...]
-    chunk_signals: int
+    group_signals: int
     units: tuple[Unit, ...]
     hang_factor: float
     monitor_window: tuple[float, float]
     wall_timeout: float
+    programs: tuple[Path, ...] = ()  # what `run` takes when it is given no program
     rewrites: tuple[Rewrite, ...] = ()
-    gate_chunk_sites: int = 512  # fault sites per simulator of the gate-level flow
+    gate_group_sites: int = 512  # fault sites per simulator of the gate-level flow
     gate_parts: tuple[Part, ...] = ()
     fmeda: Fmeda = field(default_factory=Fmeda)
 
@@ -136,12 +137,15 @@ class Config:
         return "other"
 
 
+# Fields that have been renamed: old name -> new one.
+_RENAMED = {("faults", "chunk_signals"): "group_signals", ("gate", "chunk_sites"): "group_sites"}
+
 _FIELDS = {
     "design": {"flist", "files", "testbench", "top", "module", "instance", "scope", "defines",
                "verilator_flags", "rewrite"},
-    "faults": {"exclude", "chunk_signals", "unit"},
-    "gate": {"chunk_sites", "part"},
-    "campaign": {"hang_factor", "wall_timeout", "monitor_window"},
+    "faults": {"exclude", "group_signals", "unit"},
+    "gate": {"group_sites", "part"},
+    "campaign": {"programs", "hang_factor", "wall_timeout", "monitor_window"},
     "fmeda": {"title", "source", "not_covered", "safe_if"},
 }
 
@@ -158,6 +162,9 @@ def load(path: Path, build: Path | None = None, defines: list[str] | None = None
             raise RuntimeError(f"{path}: {e}") from None
     # A misspelt field would otherwise be a default nobody asked for.
     for section, fields in raw.items():
+        for k in fields:
+            if new := _RENAMED.get((section, k)):
+                raise RuntimeError(f"{path}: `{k}` in [{section}] is called `{new}` now")
         unknown = ([f"[{section}]"] if section not in _FIELDS else
                    [f"{k} in [{section}]" for k in fields if k not in _FIELDS[section]])
         if unknown:
@@ -190,12 +197,13 @@ def load(path: Path, build: Path | None = None, defines: list[str] | None = None
         rewrites=tuple(Rewrite(file(r["file"]), r["find"], r["replace"])
                        for r in design.get("rewrite", [])),
         exclude=tuple(faults.get("exclude", [])),
-        chunk_signals=int(faults.get("chunk_signals", 50)),
+        group_signals=int(faults.get("group_signals", 50)),
         units=tuple(Unit(u["name"], tuple(u["prefix"])) for u in faults.get("unit", [])),
         hang_factor=float(campaign.get("hang_factor", 2.0)),
         monitor_window=tuple(float(x) for x in campaign.get("monitor_window", [0.5, 1.5])),
         wall_timeout=float(campaign.get("wall_timeout", 120)),
-        gate_chunk_sites=int(gate.get("chunk_sites", 512)),
+        programs=tuple(file(p) for p in campaign.get("programs", [])),
+        gate_group_sites=int(gate.get("group_sites", 512)),
         gate_parts=tuple(Part(p["name"], p["function"], tuple(p["prefix"]))
                          for p in gate.get("part", [])),
         fmeda=Fmeda(

@@ -25,7 +25,7 @@ from pathlib import Path
 
 from .. import db
 from .. import report as rtl_report
-from ..campaign import campaign_dir
+from ..campaign import campaign_db
 from ..config import Config
 
 _COLS = ["instance", "module", "cells", "flops", "cells_pct", "faults", "waived", "detected",
@@ -84,11 +84,8 @@ def blocks(cfg: Config, con) -> list[dict]:
 
 
 def report(cfg: Config, name: str, csv_out: Path | None, blocks_out: Path | None) -> int:
-    rc = rtl_report.report(cfg, name, csv_out)
-    path = campaign_dir(cfg, name) / "results.db"
-    if not path.exists():
-        return rc
-    con = db.connect(path)
+    rc = rtl_report.report(cfg, name, csv_out, "faultgrade run --gate")
+    con = db.connect(campaign_db(cfg, name))
     rows = blocks(cfg, con)
     width = max(len(r["instance"]) for r in rows)
     print()

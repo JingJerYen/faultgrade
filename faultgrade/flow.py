@@ -1,0 +1,375 @@
+# Copyright faultgrade contributors.
+# Licensed under the Apache License, Version 2.0, see LICENSE for details.
+# SPDX-License-Identifier: Apache-2.0
+"""`faultgrade run`: every step of a flow in order, each only if its result is
+not current. What the steps print goes to faultgrade.log in the build
+directory; the screen gets a line per step.
+
+    RTL                          gate (--gate)
+    1. Fault list                1. RTL golden simulator, to check the netlist
+    2. Waive analysis (Yosys)    2. Netlist (Yosys)
+    3. Simulators                3. Fault list
+    4. Campaign                  4. Simulators
+    5. Coverage                  5. Netlist against the RTL
+                                 6. Campaign
+                                 7. Coverage
+                                 8. FMEDA workbook (openpyxl)
+
+The single steps are commands of their own as well. They say when a step
+before them is not current, and leave it at that.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import shutil
+import time
+from pathlib import Path
+
+from . import __version__, stamps, ui
+from .build import FAILED, GOLDEN
+from .config import Config, find_solver, yosys
+
+
+# The single steps, with what they leave behind for the ones after.
+
+def list_faults(cfg: Config) -> list[dict]:
+    """`faultgrade faults`: list the signals and cut them into groups."""
+    from . import enumerate as enum
+    from . import partition
+    inputs = stamps.faults(cfg)
+    signals = enum.enumerate_signals(cfg)
+    listing = cfg.faults_dir / "signals.csv"
+    before = listing.read_bytes() if listing.exists() else None
+    enum.write_signals(signals, listing)
+    print(enum.summary(signals))
+    if not any(s.status == "ok" for s in signals):
+        raise RuntimeError(f"there is no signal below {cfg.top}.{cfg.scope}; `scope` in [design] "
+                           f"is the path of an instance")
+    chunks = partition.partition(signals, cfg.group_signals)
+    partition.write(chunks, cfg)
+    print(f"{len(chunks)} groups of up to {cfg.group_signals} signals, a simulator each, in "
+          f"{ui.shown(cfg.faults_dir)}")
+    old_waive = cfg.faults_dir / "waive.csv"
+    if before != listing.read_bytes() and old_waive.exists():
+        old_waive.unlink()
+        stamps.forget(cfg, "waive")
+        print("the waive list belonged to the old fault list and was removed; "
+              "run `waive` again")
+    stamps.record(cfg, "faults", inputs)
+    return partition.read_manifest(cfg)
+
+
+def waive_faults(cfg: Config) -> int:
+    """`faultgrade waive`: the analysis of faults without effect."""
+    from . import waive
+    inputs = stamps.waive(cfg)
+    rc = waive.run(cfg)
+    if rc == 0:
+        stamps.record(cfg, "waive", inputs)
+    return rc
+
+
+def _stale(cfg: Config, step: str, inputs: str) -> bool:
+    """A step was done, and not from the inputs as they are now. A step done
+    by a faultgrade that kept no record counts as current."""
+    return (cfg.build / "stamps" / step).exists() and not stamps.current(cfg, step, inputs)
+
+
+def warn_stale(cfg: Config, before: str, gate: Config | None = None) -> None:
+    """Before a single step: say which of the steps it rests on are not current.
+    `before` is the step about to run; `gate` the gate configuration, for one of
+    the gate-level flow."""
+    order = ["faults", "waive", "build", "campaign", "report"]
+    if gate is None:
+        later = order[order.index(before) + 1:]
+        if "faults" not in later and before != "faults" and \
+                _stale(cfg, "faults", stamps.faults(cfg)):
+            ui.warn("the fault list is older than the sources; `faultgrade faults` makes it "
+                    "again, or `faultgrade run` does every step that is needed")
+        if before in ("campaign", "report") and (cfg.faults_dir / "waive.csv").exists() and \
+                _stale(cfg, "waive", stamps.waive(cfg)):
+            ui.warn("the waive list is older than the sources; `faultgrade waive` makes it again")
+        if before == "campaign" and (cfg.sim_dir / GOLDEN).exists():
+            from .build import stale
+            if old := stale(cfg):
+                ui.warn(f"{len(old)} simulators are older than their sources; `faultgrade build` "
+                        f"builds them again")
+        return
+    from .gate import netlist_dir, sites
+    netlist_old = _stale(gate, "netlist", stamps.netlist(gate))
+    if before != "netlist" and netlist_old:
+        ui.warn("the netlist is older than the sources; `faultgrade gate netlist` makes it again")
+    if before in ("build", "campaign", "report", "fmeda") and \
+            _stale(gate, "faults", stamps.gate_faults(gate, netlist_dir(gate))):
+        ui.warn("the gate fault list is older than the netlist; `faultgrade gate faults` makes "
+                "it again")
+    if before == "campaign" and (gate.sim_dir / GOLDEN).exists():
+        from .build import stale
+        if old := stale(gate, sites.golden(gate)):
+            ui.warn(f"{len(old)} gate simulators are older than their sources; "
+                    f"`faultgrade gate build` builds them again")
+
+
+def warn_old_results(cfg: Config, name: str) -> None:
+    """Before a report: were the results got with the simulators as they are now?"""
+    from . import db
+    from .campaign import campaign_db
+    con = db.connect(campaign_db(cfg, name))
+    row = con.execute("SELECT inputs FROM program").fetchone()
+    con.close()
+    now = stamps.simulators(cfg.sim_dir / GOLDEN)
+    if row and row[0] and now and row[0] != now:
+        ui.warn("these results were got with simulators built from other sources than those "
+                "there are now; the campaign has to run again to be current")
+
+
+# faultgrade run
+
+@contextlib.contextmanager
+def _logged(log: Path, title: str):
+    """What a step prints goes to the log, under a heading."""
+    with open(log, "a") as f:
+        f.write(f"\n==== {title}\n\n")
+        f.flush()
+        with contextlib.redirect_stdout(f):
+            yield
+
+
+def _header(cfg: Config) -> None:
+    print(f"faultgrade {__version__}: design {cfg.module}, instance {cfg.top}.{cfg.instance}, "
+          f"{ui.shown(cfg.root / 'faultgrade.toml')}")
+    print()
+
+
+def _faults_count(manifest: list[dict]) -> int:
+    return sum(c["faults"] for c in manifest)
+
+
+def _yosys_missing() -> str | None:
+    if not shutil.which(yosys()):
+        return "Yosys not found (set YOSYS)"
+    try:
+        find_solver()
+    except RuntimeError:
+        return "SAT solver not found (set SAT_SOLVER)"
+    return None
+
+
+def _simulators(cfg: Config, number: str, log: Path, jobs: int,
+                golden: dict | None = None, only_golden: bool = False) -> bool:
+    from . import build
+    ui.begin(number)
+    start = time.monotonic()
+    with _logged(log, number):
+        done = build.build(cfg, jobs, [] if only_golden else None, golden)
+    built = [n for n, s in done.items() if s == build.BUILT]
+    failed = [n for n, s in done.items() if s == FAILED]
+    if failed:
+        ui.end(f"{len(failed)} of {len(done)} FAILED")
+        for n in failed:
+            ui.note(f"{n}: see {ui.shown(cfg.sim_dir / n)}.build.log")
+        return False
+    took = ui.duration(time.monotonic() - start)
+    if only_golden:
+        ui.end(f"built in {took}" if built else "up to date")
+    elif not built:
+        ui.end(f"1 golden, {len(done) - 1} fault simulators; up to date")
+    else:
+        ui.end(f"1 golden, {len(done) - 1} fault simulators; {len(built)} built in {took}")
+    return True
+
+
+def _campaign_and_coverage(cfg: Config, program: Path, name: str, jobs: int, fresh: bool,
+                           number: int, log: Path, **kw) -> int:
+    from . import campaign, report
+    ui.step(f"{number}. Campaign {name}", ui.shown(program))
+    rc = campaign.run(cfg, program, name, jobs, None, None, fresh, number=f"{number}.",
+                      discard_stale=True, **kw)
+    if rc:
+        return rc
+    lines = report.summary(cfg, name)
+    ui.step(f"{number + 1}. Coverage {name}", lines[0])
+    for line in lines[1:]:
+        ui.note(line)
+    return 0
+
+
+def _check_programs(programs: list[tuple[Path, str]]) -> None:
+    """Before any step: every program is there. faultgrade does not make them."""
+    for program, _ in programs:
+        if not program.is_file():
+            raise RuntimeError(f"there is no program {ui.shown(program)}; it has to be made "
+                               f"before the campaign")
+    names = [n for _, n in programs]
+    if len(set(names)) != len(names):
+        raise RuntimeError(f"two programs have the same name: {', '.join(names)}; the name of "
+                           f"a campaign is the program's file name")
+
+
+def _footer(command: str, programs: list[tuple[Path, str]], listed: bool, log: Path) -> None:
+    print()
+    if listed:
+        print(f"Full report: {command}")
+    else:
+        for program, name in programs:
+            print(f"Full report: {command} {_which(program, name)}")
+    print(f"Log:         {ui.shown(log)}")
+
+
+def run_rtl(cfg: Config, programs: list[tuple[Path, str]], jobs: int, fresh: bool,
+            listed: bool = False) -> int:
+    """`programs`: each with the name of its campaign. `listed`: they are the
+    programs of the configuration, which `report` takes without being told."""
+    _check_programs(programs)
+    log = cfg.build / "faultgrade.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text(f"faultgrade {__version__} run {' '.join(str(p) for p, _ in programs)}\n")
+    _header(cfg)
+
+    from .partition import read_manifest
+    if stamps.current(cfg, "faults", stamps.faults(cfg)) and \
+            (cfg.faults_dir / "manifest.json").exists():
+        manifest = read_manifest(cfg)
+        ui.step("1. Fault list", f"{_faults_count(manifest)} faults, {len(manifest)} groups; "
+                f"up to date")
+    else:
+        ui.begin("1. Fault list")
+        start = time.monotonic()
+        with _logged(log, "1. Fault list"):
+            manifest = list_faults(cfg)
+        ui.end(f"{_faults_count(manifest)} faults, {len(manifest)} groups; made in "
+               f"{ui.duration(time.monotonic() - start)}")
+
+    from . import waive
+    waived = cfg.faults_dir / "waive.csv"
+    if stamps.current(cfg, "waive", stamps.waive(cfg)) and waived.exists():
+        ui.step("2. Waive analysis", f"{len(waive.read(waived))} faults without effect; "
+                f"up to date")
+    elif missing := _yosys_missing():
+        if waived.exists():
+            waived.unlink()
+            stamps.forget(cfg, "waive")
+            ui.step("2. Waive analysis", f"skipped: {missing}; the old waive list, which is "
+                    f"not current, was removed")
+        else:
+            ui.step("2. Waive analysis", f"skipped: {missing}")
+    else:
+        ui.begin("2. Waive analysis")
+        start = time.monotonic()
+        with _logged(log, "2. Waive analysis"):
+            rc = waive_faults(cfg)
+        if rc:
+            ui.end(f"FAILED; see {ui.shown(log)}")
+            return rc
+        ui.end(f"{len(waive.read(waived))} faults without effect; made in "
+               f"{ui.duration(time.monotonic() - start)}")
+
+    if not _simulators(cfg, "3. Simulators", log, jobs):
+        return 1
+    for i, (program, name) in enumerate(programs):
+        rc = _campaign_and_coverage(cfg, program, name, jobs, fresh, 4 + 2 * i, log)
+        if rc:
+            return rc
+    _footer("faultgrade report", programs, listed, log)
+    return 0
+
+
+def run_gate(rtl: Config, cfg: Config, programs: list[tuple[Path, str]], jobs: int,
+             fresh: bool, listed: bool = False) -> int:
+    """`cfg` is the gate configuration, `rtl` the one of the RTL flow."""
+    from .gate import check, netlist_dir, sites, synth
+    from .partition import read_manifest
+    _check_programs(programs)
+    log = cfg.build / "faultgrade.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text(f"faultgrade {__version__} run --gate "
+                   f"{' '.join(str(p) for p, _ in programs)}\n")
+    _header(rtl)
+
+    if not _simulators(rtl, "1. RTL golden simulator", log, jobs, only_golden=True):
+        return 1
+
+    if stamps.current(cfg, "netlist", stamps.netlist(cfg)) and \
+            (netlist_dir(cfg) / "netlist.json").exists():
+        ui.step("2. Netlist", "up to date")
+    else:
+        if missing := (None if shutil.which(yosys()) else "Yosys not found (set YOSYS)"):
+            raise RuntimeError(f"the gate-level flow needs Yosys: {missing}")
+        ui.begin("2. Netlist")
+        start = time.monotonic()
+        inputs = stamps.netlist(cfg)
+        with _logged(log, "2. Netlist"):
+            synth.synthesise(cfg)
+        stamps.record(cfg, "netlist", inputs)
+        ui.end(f"made in {ui.duration(time.monotonic() - start)}")
+
+    if stamps.current(cfg, "faults", stamps.gate_faults(cfg, netlist_dir(cfg))) and \
+            (cfg.faults_dir / "manifest.json").exists():
+        manifest = read_manifest(cfg)
+        ui.step("3. Fault list", f"{_faults_count(manifest)} faults, {len(manifest)} groups; "
+                f"up to date")
+    else:
+        ui.begin("3. Fault list")
+        with _logged(log, "3. Fault list"):
+            manifest = list_gate_faults(cfg)
+        ui.end(f"{_faults_count(manifest)} faults, {len(manifest)} groups")
+
+    if not _simulators(cfg, "4. Simulators", log, jobs, sites.golden(cfg)):
+        return 1
+
+    ui.begin("5. Netlist against the RTL")
+    for program, _ in programs:
+        with _logged(log, f"5. Netlist against the RTL on {program}"):
+            same = check.against_rtl(rtl, cfg, program)
+        if not same:
+            ui.end(f"they DIFFER on {ui.shown(program)}; see {ui.shown(log)}")
+            return 1
+    ui.end("identical on " + (ui.shown(programs[0][0]) if len(programs) == 1
+                              else f"all {len(programs)} programs"))
+    force = sites.forcer(cfg, read_manifest(cfg))
+    number = 6
+    for program, name in programs:
+        rc = _campaign_and_coverage(cfg, program, name, jobs, fresh, number, log,
+                                    force=force, command="faultgrade gate")
+        if rc:
+            return rc
+        number += 2
+
+    try:
+        import openpyxl  # noqa: F401
+    except ModuleNotFoundError:
+        ui.step(f"{number}. FMEDA workbook", "skipped: the Python package openpyxl is not there")
+    else:
+        from .gate import fmeda
+        ui.begin(f"{number}. FMEDA workbook")
+        for _, name in programs:
+            with _logged(log, f"{number}. FMEDA workbook {name}"):
+                rc = fmeda.run(cfg, name)
+            if rc:
+                ui.end(f"FAILED; see {ui.shown(log)}")
+                return rc
+        ui.end(ui.shown(cfg.build / "fmeda"))
+    _footer("faultgrade gate report", programs, listed, log)
+    return 0
+
+
+def list_gate_faults(cfg: Config) -> list[dict]:
+    """`faultgrade gate faults`: every pin of every cell, cut into groups."""
+    from .gate import design, netlist_dir, sites
+    inputs = stamps.gate_faults(cfg, netlist_dir(cfg))
+    netlist = design.load(netlist_dir(cfg) / "netlist.json",
+                          netlist_dir(cfg) / "hierarchy.json", cfg.module)
+    found = sites.list_sites(cfg, netlist)
+    chunks = sites.write(cfg, netlist, found)
+    text = sites.summary(cfg, netlist, found)
+    (cfg.faults_dir / "summary.txt").write_text(text + "\n")
+    print(text)
+    print(f"{len(found)} pins, {2 * len(found)} faults; {len(chunks)} groups of up to "
+          f"{cfg.gate_group_sites} pins, a simulator each, in {ui.shown(cfg.faults_dir)}")
+    stamps.record(cfg, "faults", inputs)
+    return chunks
+
+
+def _which(program: Path, name: str) -> str:
+    return ui.shown(program) if name == program.stem else f"--name {name}"

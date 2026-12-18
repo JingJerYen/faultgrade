@@ -20,6 +20,7 @@ from .sources import Sources
 
 GOLDEN = "golden"
 PREFIX = "Vfaultgrade"
+BUILT, UP_TO_DATE, FAILED = "built", "up to date", "FAILED"
 
 # --no-assert: a fault drives the design into states its assertions and
 # `unique case` checks rule out, and those would stop the simulation.
@@ -61,13 +62,13 @@ def _up_to_date(stamp: Path, cmd: list[str], binary: Path) -> bool:
         return False
 
 
-def _build_one(cfg: Config, name: str, chunk: dict[str, str], threads: int) -> tuple[str, bool]:
+def _build_one(cfg: Config, name: str, chunk: dict[str, str], threads: int) -> tuple[str, str]:
     out, log = cfg.sim_dir / name, cfg.sim_dir / f"{name}.build.log"
     out.mkdir(parents=True, exist_ok=True)
     cmd = _command(cfg, name, chunk)
     stamp = out / "command.json"
     if _up_to_date(stamp, cmd, sim_binary(cfg, name)):
-        return name, True
+        return name, UP_TO_DATE
     stamp.unlink(missing_ok=True)
     try:
         with open(log, "w") as f:
@@ -80,9 +81,43 @@ def _build_one(cfg: Config, name: str, chunk: dict[str, str], threads: int) -> t
     for header in out.glob("*.gch"):
         header.unlink()
     if rc != 0 or not sim_binary(cfg, name).exists():
-        return name, False
+        return name, FAILED
     stamp.write_text(json.dumps(cmd))
-    return name, True
+    return name, BUILT
+
+
+def _todo(cfg: Config, chunks: list[str] | None,
+          golden: dict[str, str] | None) -> list[tuple[str, dict]]:
+    todo = [(GOLDEN, golden or {})]
+    if chunks is None or chunks:
+        manifest = {c["name"]: c for c in read_manifest(cfg)}
+        if unknown := set(chunks or []) - set(manifest):
+            raise RuntimeError(f"there is no group {', '.join(sorted(unknown))}")
+        todo += [(name, manifest[name]) for name in chunks or manifest]
+    return todo
+
+
+def stale(cfg: Config, golden: dict[str, str] | None = None) -> list[str]:
+    """The simulators that a build would make again, without building them."""
+    return [name for name, chunk in _todo(cfg, None, golden)
+            if not _up_to_date(cfg.sim_dir / name / "command.json",
+                               _command(cfg, name, chunk), sim_binary(cfg, name))]
+
+
+def build(cfg: Config, jobs: int, chunks: list[str] | None = None,
+          golden: dict[str, str] | None = None, each=None) -> dict[str, str]:
+    """Build what is not up to date; the outcome of each simulator by name.
+    `each(name, outcome)` is called as each one is done."""
+    todo = _todo(cfg, chunks, golden)
+    jobs = max(1, min(jobs or cpus() // 4, len(todo)))
+    threads = max(1, cpus() // jobs)
+    done = {}
+    with ThreadPoolExecutor(jobs) as pool:
+        for name, status in pool.map(lambda t: _build_one(cfg, t[0], t[1], threads), todo):
+            done[name] = status
+            if each:
+                each(name, status)
+    return done
 
 
 def build_all(cfg: Config, jobs: int, chunks: list[str] | None = None,
@@ -94,19 +129,9 @@ def build_all(cfg: Config, jobs: int, chunks: list[str] | None = None,
     and the cell models in `cells` instead of the RTL. `golden` gives the same
     two for the golden simulator.
     """
-    todo = [(GOLDEN, golden or {})]
-    if chunks is None or chunks:
-        manifest = {c["name"]: c for c in read_manifest(cfg)}
-        if unknown := set(chunks or []) - set(manifest):
-            raise RuntimeError(f"there is no chunk {', '.join(sorted(unknown))}")
-        todo += [(name, manifest[name]) for name in chunks or manifest]
-    jobs = max(1, min(jobs or cpus() // 4, len(todo)))
-    threads = max(1, cpus() // jobs)
-    failed = []
-    with ThreadPoolExecutor(jobs) as pool:
-        for name, ok in pool.map(lambda t: _build_one(cfg, t[0], t[1], threads), todo):
-            print(f"  {name}: {'ok' if ok else f'FAILED, see {cfg.sim_dir / name}.build.log'}",
-                  flush=True)
-            if not ok:
-                failed.append(name)
-    return failed
+    def each(name: str, status: str) -> None:
+        print(f"  {name}: " + (f"FAILED, see {cfg.sim_dir / name}.build.log"
+                               if status == FAILED else status), flush=True)
+
+    return [n for n, status in build(cfg, jobs, chunks, golden, each).items()
+            if status == FAILED]

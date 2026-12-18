@@ -5,13 +5,14 @@
 
     program  the program and what a fault-free run of it looks like (one row)
     test     the tests the program reports on in a fault-free run
-    chunk    one row per simulator: did its fault-free run match the golden one
     fault    every fault of the campaign: a signal, a bit, a stuck value
     result   what happened when the fault was injected; no row = not run yet
     waive    the faults the analysis found to have no effect, and why
 
 Faults carry their unit and declaring module, so coverage can be broken down
-either way without going back to the fault list.
+either way without going back to the fault list. They do not carry the chunk
+they are simulated in: that changes when the list is cut again, and a result
+does not depend on it.
 """
 
 from __future__ import annotations
@@ -28,15 +29,11 @@ CREATE TABLE IF NOT EXISTS program (
     golden_obs_hash TEXT NOT NULL,
     max_cycles      INTEGER NOT NULL,
     monitor_min     INTEGER,    -- the window of the monitor that judged the runs
-    monitor_max     INTEGER     -- as well; NULL if the program reports no tests
+    monitor_max     INTEGER,    -- as well; NULL if the program reports no tests
+    inputs          TEXT        -- digest of what the simulators were built from
 );
 CREATE TABLE IF NOT EXISTS test (
     id      INTEGER PRIMARY KEY
-);
-CREATE TABLE IF NOT EXISTS chunk (
-    name    TEXT PRIMARY KEY,
-    ok      INTEGER NOT NULL,
-    detail  TEXT
 );
 CREATE TABLE IF NOT EXISTS fault (
     id      INTEGER PRIMARY KEY,
@@ -46,7 +43,6 @@ CREATE TABLE IF NOT EXISTS fault (
     unit    TEXT NOT NULL,
     module  TEXT NOT NULL,
     var     TEXT NOT NULL,
-    chunk   TEXT NOT NULL,
     UNIQUE (signal, bit, sa)
 );
 CREATE TABLE IF NOT EXISTS result (
@@ -66,7 +62,6 @@ CREATE TABLE IF NOT EXISTS waive (
     fault_id    INTEGER PRIMARY KEY REFERENCES fault(id),
     reason      TEXT NOT NULL       -- CONST0 | CONST1 | UNOBSERVABLE
 );
-CREATE INDEX IF NOT EXISTS fault_chunk ON fault(chunk);
 """
 
 # Outcomes of one injected fault.
@@ -97,7 +92,7 @@ def load_waive(con: sqlite3.Connection, rows: list[tuple[str, int, int, str]]) -
 
 # Raised whenever the tables change, so that a database made by an older
 # version of the flow is refused instead of misread.
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 
 def connect(path: Path) -> sqlite3.Connection:

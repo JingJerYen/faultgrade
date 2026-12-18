@@ -46,12 +46,15 @@ they are not on the `PATH`. The solver is looked for next to Yosys as well.
 ```sh
 git clone https://github.com/JingJerYen/faultgrade.git
 cd faultgrade
-python3 -m faultgrade tools     # what is found, and whether it will do
+pip install .                   # or: uv tool install .
+faultgrade tools                # what is found, and whether it will do
 ```
 
-It runs from the checkout: put its directory on `PYTHONPATH`, or install it
-with `pip install .`, which also gives the command `faultgrade`. A project can
-have it as a git submodule, as ibex-stl does.
+Either gives the command `faultgrade` that the rest of this page uses;
+`'.[fmeda]'` in place of `.` brings openpyxl as well. It also runs from the
+checkout without being installed: `python3 -m faultgrade`, with the checkout's
+directory on `PYTHONPATH`. A project can have it as a git submodule, as
+ibex-stl does.
 
 ## The example
 
@@ -74,11 +77,30 @@ It is also a start for a project of your own: `faultgrade.toml` and
 In the directory of the project's `faultgrade.toml`:
 
 ```sh
-faultgrade faults                     # list the signals, cut them into chunks
+faultgrade run <program>              # every step of the RTL flow, and the coverage
+faultgrade run --gate <program>       # every step of the gate-level flow, and the FMEDA workbook
+faultgrade report <program>           # the full report; gate report for the gate-level one
+```
+
+With the programs listed as `programs` in `[campaign]` of the configuration,
+`faultgrade run` alone takes them all, one campaign each, and so does
+`faultgrade report`.
+
+`run` does a step only if its result is not current: run again after a change,
+it does what the change makes necessary and no more. It can be interrupted;
+the same command continues. What the steps print goes to `faultgrade.log` in
+the build directory. A campaign is named after the program's file, `selftest`
+for `build/selftest.hex`; `--name` gives it another name, and then `report`
+wants that name too.
+
+The steps are commands of their own as well:
+
+```sh
+faultgrade faults                     # list the signals, cut them into groups
 faultgrade waive                      # find the faults without effect (optional, needs Yosys)
-faultgrade build                      # the simulators: one without faults, one per chunk
-faultgrade run <program>              # inject every fault
-faultgrade report --name <program>    # coverage by unit
+faultgrade build                      # the simulators: one without faults, one per group
+faultgrade campaign <program>         # inject every fault
+faultgrade report <program>           # coverage by unit
 ```
 
 and on a netlist
@@ -86,15 +108,15 @@ and on a netlist
 ```sh
 faultgrade build --golden             # the RTL simulator, to compare the netlist with
 faultgrade gate netlist               # synthesise the design
-faultgrade gate faults                # list the pins, cut them into chunks
+faultgrade gate faults                # list the pins, cut them into groups
 faultgrade gate build
-faultgrade gate run <program>
-faultgrade gate report --name <program>
-faultgrade gate fmeda --name <program>
+faultgrade gate campaign <program>
+faultgrade gate report <program>
+faultgrade gate fmeda <program>
 ```
 
-`run` can be interrupted; the same command continues. `--chunk` and `--limit`
-make it a quick look at a part of the faults.
+A step run on its own says when one it rests on is not current. `--group` and
+`--limit` of `campaign` make it a quick look at a part of the faults.
 
 ## Documentation
 

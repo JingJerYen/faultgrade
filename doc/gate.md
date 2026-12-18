@@ -11,14 +11,17 @@ figure of one can be set against the same figure of the other.
 | step | command | does | writes to `gate/` in the build directory |
 | --- | --- | --- | --- |
 | netlist | `faultgrade gate netlist` | synthesises the design to gates | `netlist/` |
-| fault list | `faultgrade gate faults` | lists the pins, cuts them into chunks | `faults/` |
-| simulators | `faultgrade gate build` | one of the netlist as it is, one per chunk | `sim/` |
-| campaign | `faultgrade gate run` | one run per fault | `campaign/<name>/results.db` |
+| fault list | `faultgrade gate faults` | lists the pins, cuts them into groups | `faults/` |
+| simulators | `faultgrade gate build` | one of the netlist as it is, one per group | `sim/` |
+| campaign | `faultgrade gate campaign` | one run per fault | `campaign/<name>/results.db` |
 | report | `faultgrade gate report` | the tables | |
 | workbook | `faultgrade gate fmeda` | a spreadsheet for a failure-mode analysis, see [fmeda.md](fmeda.md) | `fmeda/` |
 
 `netlist` and `faults` need Yosys with the slang frontend and the solver, as
-`faultgrade waive` does. `faultgrade/gate` is the code.
+`faultgrade waive` does. `faultgrade run --gate <program>` does all of it,
+each step only if it has to, as in the RTL flow
+([flow.md](flow.md#all-steps-at-once)); the RTL golden simulator it checks
+the netlist against is built first. `faultgrade/gate` is the code.
 
 Figures used as examples here are from
 [ibex-stl](https://github.com/JingJerYen/ibex-stl), the self-test library for
@@ -154,8 +157,8 @@ them does anything but pass silently.
 
 ## The simulators
 
-A pin is made to stick by rewriting the netlist. Each chunk's netlist has two
-vectors with one bit per pin of the chunk, `sa1` (all 0) and `sa0_n` (all 1),
+A pin is made to stick by rewriting the netlist. Each group's netlist has two
+vectors with one bit per pin of the group, `sa1` (all 0) and `sa0_n` (all 1),
 and each of those pins is wired as
 
 ```verilog
@@ -177,7 +180,7 @@ tried and is not used: a net is not a pin, and the model slows down far more.
 With 512 forceable nets it ran at a tenth of the speed it has with 512 pins
 wired as above.
 
-`chunk_sites` is the number of pins per simulator. For Ibex, with 56,620 pins:
+`group_sites` is the number of pins per simulator. For Ibex, with 56,620 pins:
 
 | | cycles per second |
 | --- | --- |
@@ -188,9 +191,9 @@ wired as above.
 
 ## A campaign
 
-`faultgrade gate run` is the campaign of the RTL flow
+`faultgrade gate campaign` is the campaign of the RTL flow
 ([flow.md](flow.md#a-campaign)): the fault-free run on the netlist as it is,
-the fault-free run on every chunk's simulator, which has to match it, then
+the fault-free run on every group's simulator, which has to match it, then
 one run per fault. It is interrupted and continued in the same way, and every
 run is judged by the program and by the monitor.
 
@@ -245,7 +248,7 @@ and much of a netlist is logic the RTL has no signal for.
 With the campaign of ibex-stl on Ibex `small`, 113,240 faults:
 
 - **The netlist against the RTL**, before every campaign, as above.
-- **Each chunk against the netlist as it is.** A simulator whose fault-free
+- **Each group against the netlist as it is.** A simulator whose fault-free
   run differs in any cycle is not used. None does: the vectors that stick the
   pins change nothing while they are not forced.
 - **Equivalent faults.** Some faults must behave alike by the structure of

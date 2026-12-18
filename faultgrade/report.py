@@ -28,13 +28,13 @@ with the faults only it detects broken down by the rule that caught them.
 from __future__ import annotations
 
 import csv
-import sys
 from collections import Counter
 from pathlib import Path
 
 from . import db, waive
-from .campaign import campaign_dir
+from .campaign import campaign_db
 from .config import Config
+from .partition import chunk_of, read_manifest
 
 _COLS = [("sig", db.DETECTED_SIGNATURE), ("trap", db.DETECTED_TRAP), ("hang", db.DETECTED_HANG),
          ("abnormal", db.ABNORMAL_END), ("observed", db.UNDETECTED_OBSERVED),
@@ -117,12 +117,47 @@ def _monitor(con, units: list[str], window: tuple[int, int]) -> None:
             print(f"  {rule:<7}{n:>6}")
 
 
-def report(cfg: Config, name: str, csv_out: Path | None) -> int:
-    path = campaign_dir(cfg, name) / "results.db"
-    if not path.exists():
-        print(f"error: no campaign database at {path}", file=sys.stderr)
-        return 1
-    con = db.connect(path)
+def summary(cfg: Config, name: str) -> list[str]:
+    """Coverage in a few lines, for the end of `faultgrade run`."""
+    con = db.connect(campaign_db(cfg, name))
+    db.load_waive(con, waive.read(cfg.faults_dir / "waive.csv"))
+    per: dict[str, Counter] = {}
+    for unit, outcome, waived, n in con.execute(
+            "SELECT f.unit, r.outcome, w.reason IS NOT NULL, COUNT(*) FROM fault f "
+            "LEFT JOIN result r ON r.fault_id = f.id LEFT JOIN waive w ON w.fault_id = f.id "
+            "GROUP BY 1, 2, 3"):
+        c = per.setdefault(unit, Counter())
+        c["faults"] += n
+        c["detected"] += n * (outcome in db.DETECTED)
+        c["waived"] += n * waived
+        c["kept detected"] += n * (outcome in db.DETECTED and not waived)
+        c["no result"] += n * (outcome is None or outcome in (db.SIM_ERROR, db.NOT_INJECTABLE))
+    con.close()
+    total = sum(per.values(), Counter())
+    lines = [f"detected {total['detected']} of {total['faults']} faults "
+             f"({_pct(total['detected'], total['faults'])} %)"]
+    if total["waived"]:
+        kept = total["faults"] - total["waived"]
+        lines[0] += f"; of the {kept} not waived, {_pct(total['kept detected'], kept)} %"
+    units = [u.name for u in cfg.units if u.name in per] + sorted(set(per) - {
+        u.name for u in cfg.units})
+    row = ""
+    for u in units:
+        cell = f"{u} {_pct(per[u]['detected'], per[u]['faults'])} %"
+        if row and len(row) + len(cell) > 76:
+            lines.append(row)
+            row = ""
+        row += (" " * 3 if row else "") + cell
+    lines.append(row)
+    if total["no result"]:
+        lines.append(f"WARNING: {total['no result']} faults have no result and count as not "
+                     f"detected")
+    return lines
+
+
+def report(cfg: Config, name: str, csv_out: Path | None,
+           run_command: str = "faultgrade run") -> int:
+    con = db.connect(campaign_db(cfg, name, run_command))
     prog = con.execute("SELECT golden_cycles, monitor_min, monitor_max FROM program").fetchone()
     # The analysis may have been run, or run again, after the campaign.
     db.load_waive(con, waive.read(cfg.faults_dir / "waive.csv"))
@@ -149,15 +184,12 @@ def report(cfg: Config, name: str, csv_out: Path | None) -> int:
     print(f"program {name}: {prog[0]} cycles fault-free")
     total = rows[-1][1]
     incomplete = _no_result(total)
-    unusable = con.execute("SELECT name, detail FROM chunk WHERE ok = 0 ORDER BY name").fetchall()
     if incomplete:
         print()
         print(f"WARNING: {incomplete} of {sum(total.values())} faults have no result: "
               + ", ".join(f"{total[o]} {text}" for o, text in _NO_RESULT if total[o]) + ".")
         print("They count as not detected, so the figures below are a lower bound and not")
         print("the coverage of the program.")
-        for chunk, detail in unusable:
-            print(f"  simulator {chunk} was not used: {detail}")
     print()
     print("Faults, and what happened to the ones that are not waived")
     head = (f"{'unit':<12}{'faults':>8}{'waived':>8}{'kept':>8}"
@@ -247,15 +279,21 @@ def report(cfg: Config, name: str, csv_out: Path | None) -> int:
         print("no faults are waived: run `faultgrade waive` for the analysis")
 
     if csv_out:
+        # The group a signal is in now, to run a fault again by hand.
+        try:
+            where = chunk_of(read_manifest(cfg))
+        except FileNotFoundError:
+            where = {}
         with open(csv_out, "w", newline="") as f:
             w = csv.writer(f)
-            w.writerow(["signal", "bit", "sa", "unit", "module", "chunk", "waived", "outcome",
+            w.writerow(["signal", "bit", "sa", "unit", "module", "group", "waived", "outcome",
                         "end_result", "end_cycle", "value", "test", "obs_differs",
                         "obs_first_diff", "detail", "monitor"])
-            w.writerows(con.execute(
-                "SELECT f.signal, f.bit, f.sa, f.unit, f.module, f.chunk, w.reason, r.outcome, "
-                "r.end_result, r.end_cycle, r.value, r.test, r.obs_differs, r.obs_first_diff, "
-                "r.detail, r.monitor "
-                "FROM fault f LEFT JOIN result r ON r.fault_id = f.id "
-                "LEFT JOIN waive w ON w.fault_id = f.id ORDER BY f.id"))
+            for row in con.execute(
+                    "SELECT f.signal, f.bit, f.sa, f.unit, f.module, w.reason, r.outcome, "
+                    "r.end_result, r.end_cycle, r.value, r.test, r.obs_differs, "
+                    "r.obs_first_diff, r.detail, r.monitor "
+                    "FROM fault f LEFT JOIN result r ON r.fault_id = f.id "
+                    "LEFT JOIN waive w ON w.fault_id = f.id ORDER BY f.id"):
+                w.writerow([*row[:5], where.get(row[0], ""), *row[5:]])
     return 1 if incomplete or (total_w and wrong) else 0

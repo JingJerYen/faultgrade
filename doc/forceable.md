@@ -1,7 +1,7 @@
 # How Verilator forces a signal
 
 The campaign injects a stuck-at fault by forcing one bit of one signal through
-VPI. Only the signals of one chunk are marked `forceable`; everything else in
+VPI. Only the signals of one group are marked `forceable`; everything else in
 the model is left to Verilator's optimiser, which may merge it with whatever
 drives it. This page shows, on a toy design, why that is safe: a fault forced
 on a signal reaches the readers of that signal and nothing upstream of it,
@@ -40,7 +40,7 @@ endmodule
 ```
 
 One model is built per signal, with only that signal forceable, the way a
-chunk is built:
+group is built:
 
 ```
 `verilator_config

@@ -11,7 +11,7 @@ text{font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif}
 <rect width="680" height="530" fill="#FFFFFF"/>
 
 <rect x="40" y="40" width="600" height="350" rx="20" fill="none" stroke="#878787" stroke-width="1" stroke-dasharray="6 4"/>
-<text class="th" x="60" y="64" text-anchor="start" dominant-baseline="central" fill="#2C2C2C">One simulator: build/sim/&lt;chunk&gt;/Vfaultgrade</text>
+<text class="th" x="60" y="64" text-anchor="start" dominant-baseline="central" fill="#2C2C2C">One simulator: build/sim/&lt;group&gt;/Vfaultgrade</text>
 <rect x="60" y="90" width="200" height="280" rx="12" fill="#EEEDFE" stroke="#534AB7" stroke-width="1"/>
 <text class="th" x="160" y="114" text-anchor="middle" dominant-baseline="central" fill="#3C3489">driver.cpp</text>
 <text class="ts" x="160" y="134" text-anchor="middle" dominant-baseline="central" fill="#534AB7">the same for every project</text>

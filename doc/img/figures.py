@@ -101,12 +101,13 @@ def overview():
     f = Fig(880, 320, "faultgrade: the RTL flow and the gate-level flow")
     c = [20 + i * 144 for i in range(6)]
     w, h = 120, 56
-    f.text(164, 34, "RTL flow: a fault is one bit of a signal", "cap", fill="#5E5E5E")
+    f.text(164, 34, "RTL flow, faultgrade run: a fault is one bit of a signal", "cap",
+           fill="#5E5E5E")
     y1 = 48
     f.box(c[0], y1, w, h, "Your project", "RTL, testbench", GRAY)
     f.box(c[1], y1, w, h, "faults", "every signal bit")
     f.box(c[2], y1, w, h, "build", "Verilator models")
-    f.box(c[3], y1, w, h, "run", "a sim per fault")
+    f.box(c[3], y1, w, h, "campaign", "a sim per fault")
     f.box(c[4], y1, w, h, "report", "coverage by unit", TEAL)
     for i in range(4):
         f.arrow((c[i] + w, y1 + h / 2), (c[i + 1] - 2, y1 + h / 2))
@@ -115,12 +116,13 @@ def overview():
     f.arrow((c[1] + w / 2, y1 + h), (c[1] + w / 2, y2 - 2))
     f.arrow((c[1] + w, y2 + h / 2), (c[4] + w / 2, y2 + h / 2), (c[4] + w / 2, y1 + h + 2),
             dash=True)
-    f.text(164, 222, "Gate flow, optional: a fault is one pin of a cell", "cap", fill="#5E5E5E")
+    f.text(164, 222, "Gate flow, faultgrade run --gate: a fault is one pin of a cell", "cap",
+           fill="#5E5E5E")
     y3 = 236
     f.box(c[0], y3, w, h, "gate netlist", "Yosys synthesis")
     f.box(c[1], y3, w, h, "gate faults", "every cell pin")
     f.box(c[2], y3, w, h, "gate build", "Verilator models")
-    f.box(c[3], y3, w, h, "gate run", "a sim per fault")
+    f.box(c[3], y3, w, h, "gate campaign", "a sim per fault")
     f.box(c[4], y3, w, h, "gate report", "by instance", TEAL)
     f.box(c[5], y3, w, h, "gate fmeda", "a workbook", TEAL)
     for i in range(5):
@@ -133,7 +135,7 @@ def simulator():
     f = Fig(680, 530, "Inside one simulator")
     f.add('<rect x="40" y="40" width="600" height="350" rx="20" fill="none" stroke="#878787" '
           'stroke-width="1" stroke-dasharray="6 4"/>')
-    f.text(60, 64, "One simulator: build/sim/<chunk>/Vfaultgrade", "th")
+    f.text(60, 64, "One simulator: build/sim/<group>/Vfaultgrade", "th")
     f.region(60, 90, 200, 280, PURPLE)
     f.text(160, 114, "driver.cpp", "th", "middle", PURPLE[2])
     f.text(160, 134, "the same for every project", "ts", "middle", PURPLE[3])
@@ -230,7 +232,7 @@ def campaign():
          ["keeps the cycle limit, obs_o", "of every cycle, the tests' order"]),
         (130, "2. Check every simulator", "no fault: must match golden",
          ["one that differs is not used:", "its faults get no result"]),
-        (220, "3. One run per fault", "on the simulator of its chunk",
+        (220, "3. One run per fault", "on the simulator of its group",
          ["force through VPI, read back,", "run to the end or the limit"]),
         (310, "4. Classify", "program's and monitor's verdict",
          ["FAIL, TRAP, TIMEOUT: detected", "PASS: undetected"]),

@@ -19,6 +19,10 @@ faultgrade report --name stl                     # the tables
 faultgrade report --name stl --csv faults.csv    # and one row per fault
 ```
 
+`stl` is the name of the campaign: `run` and `campaign` name it after the
+program's file unless `--name` says otherwise, and `report` takes the program
+as well as the name.
+
 Everything the report prints comes from one SQLite file,
 `campaign/stl/results.db` in the build directory. The queries further down run
 on it directly:
@@ -29,7 +33,7 @@ sqlite3 -header -column build/campaign/stl/results.db
 
 | table | holds |
 | --- | --- |
-| `fault` | one row per fault: `signal`, `bit`, `sa` (0 or 1), `unit`, `module`, `chunk` |
+| `fault` | one row per fault: `signal`, `bit`, `sa` (0 or 1), `unit`, `module` |
 | `result` | what happened to it: `outcome`, `end_result`, `end_cycle`, `value`, `test`, `obs_differs`, `obs_first_diff`, `detail`, and `monitor`, the monitor's verdict |
 | `waive` | the faults the analysis found to have no effect, with the `reason` |
 | `program` | the fault-free run: its length, the cycle limit, the monitor's window |
@@ -320,7 +324,7 @@ report exit with a failure.
 ## An incomplete campaign
 
 A fault can be left without a result: the campaign was interrupted or limited
-to some chunks, a simulator did not behave like the fault-free one and was not
+to some groups, a simulator did not behave like the fault-free one and was not
 used, a run ended in a simulation error, or the fault could not be injected.
 
 Such a fault stays in the denominator and counts as not detected. A campaign
@@ -335,13 +339,14 @@ the coverage of the program.
   simulator c00 was not used: differs from the golden run: ...
 ```
 
-Run `faultgrade build` and `faultgrade run` again; only the missing faults are
-run.
+Run `faultgrade run` again; it builds what is missing, and only the faults
+without a result are run.
 
 ## Looking at one fault
 
-Every fault can be run again by hand. Take the simulator from the `chunk`
-column and give it the fault:
+Every fault can be run again by hand. Take the simulator from the `group`
+column of `faultgrade report --csv`, which is where the signal is in the fault
+list as it is cut now, and give it the fault:
 
 ```sh
 build/sim/c36/Vfaultgrade +program=stl.vmem --quiet \

@@ -93,13 +93,28 @@ def list_sites(cfg: Config, design: Design) -> list[Site]:
     return sites
 
 
+def _write_netlist(design: Design, path: Path, stuck: dict) -> None:
+    """write_verilog, but a netlist that comes out the same is left as it is,
+    so that its simulator is not built again."""
+    tmp = path.with_name(path.name + ".new")
+    write_verilog(design, tmp, stuck)
+    if path.exists() and path.read_bytes() == tmp.read_bytes():
+        tmp.unlink()
+    else:
+        tmp.replace(path)
+
+
 def write(cfg: Config, design: Design, sites: list[Site]) -> list[dict]:
     """Cut the sites into chunks and write each one's netlist and site list."""
     out = cfg.faults_dir / "chunks"
     out.mkdir(parents=True, exist_ok=True)
+    size = cfg.gate_group_sites
+    keep = {f"g{n:03d}.{ext}" for n in range((len(sites) + size - 1) // size)
+            for ext in ("sv", "csv")}
     for old in out.glob("g*.*"):
-        old.unlink()
-    write_verilog(design, netlist_dir(cfg) / GOLDEN_NETLIST, {})
+        if old.name not in keep:
+            old.unlink()
+    _write_netlist(design, netlist_dir(cfg) / GOLDEN_NETLIST, {})
 
     with open(cfg.faults_dir / "sites.csv", "w", newline="") as f:
         w = csv.writer(f)
@@ -113,14 +128,13 @@ def write(cfg: Config, design: Design, sites: list[Site]) -> list[dict]:
         w.writerow(["signal", "bit", "sa", "reason"])
         w.writerows((s.path, 0, sa, s.waived[sa]) for s in sites for sa in (0, 1) if s.waived[sa])
 
-    size = cfg.gate_chunk_sites
     cells = str(netlist_dir(cfg) / "simcells.v")
     manifest = []
     for n, start in enumerate(range(0, len(sites), size)):
         part = sites[start:start + size]
         name = f"g{n:03d}"
         netlist = out / f"{name}.sv"
-        write_verilog(design, netlist, {(s.cell, s.port): i for i, s in enumerate(part)})
+        _write_netlist(design, netlist, {(s.cell, s.port): i for i, s in enumerate(part)})
         listing = out / f"{name}.csv"
         with open(listing, "w", newline="") as f:
             w = csv.writer(f)

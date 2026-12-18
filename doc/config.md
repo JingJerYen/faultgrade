@@ -50,7 +50,7 @@ Paths are relative to the list they are in.
 | field | |
 | --- | --- |
 | `exclude` | signals left out of the RTL fault list: patterns such as `"*.unused_*"` over the path below the testbench |
-| `chunk_signals` | signals per simulator, default 50. A simulator gets slower with each |
+| `group_signals` | signals per simulator, default 50. A simulator gets slower with each |
 | `[[faults.unit]]` | `name` and `prefix`, a list: what a fault is counted under in the tables. The first unit with a prefix that the path starts with; without any it is `other` |
 
 Units are used by both flows.
@@ -59,13 +59,14 @@ Units are used by both flows.
 
 | field | |
 | --- | --- |
-| `chunk_sites` | pins per simulator, default 512 |
+| `group_sites` | pins per simulator, default 512 |
 | `[[gate.part]]` | `name`, `function` and `prefix`: a row of the [FMEDA workbook](fmeda.md). The first part with a prefix that the instance's path starts with |
 
 ## `[campaign]`
 
 | field | |
 | --- | --- |
+| `programs` | the programs `faultgrade run`, `campaign` and `report` take when they are given none; paths of files the testbench gets as `+program=`. Optional, and faultgrade does not make them |
 | `hang_factor` | a run is stopped as hung after this many times the fault-free length and 1,000 cycles; default 2.0 |
 | `wall_timeout` | the limit for one run in seconds; default 120 |
 | `monitor_window` | two numbers, default `[0.5, 1.5]`: the [monitor](testbench.md#the-monitor)'s window is the first times the shortest, to the second times the longest time between two reports of the fault-free run |
