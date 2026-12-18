@@ -53,18 +53,20 @@ The six columns after that add up to `kept`: each fault that is not waived has
 exactly one outcome.
 
 ```
-                  -------- all faults --------        ------ without waived ------
-unit               sig   +trap   +hang    +abn         sig   +trap   +hang    +abn
-total            38.87   45.40   55.30   56.45       52.31   61.10   74.41   75.96
+Coverage in % of the faults not waived; mechanisms added up from left to right
+unit               sig   +trap   +hang    +abn
+total            52.31   61.10   74.41   75.96
+With the 13159 waived faults counted as not detected: 56.45 % (total, +abn)
 ```
 
 Coverage, in percent. The columns add up from left to right: `+trap` is
 signature and trap together, and `+abn` is everything that counts as detected.
-It is given over all faults and over the faults that are not waived. The first
-needs no analysis and no argument about it, and is the same on both sides when
-`faultgrade waive` was not run. The second is closer to what the self-test
-achieves on the logic that is there: in this configuration a good part of the
-RTL's signals belong to features that are switched off.
+It is over the faults that are not waived, which is what the self-test achieves
+on the logic that is there: in this configuration a good part of the RTL's
+signals belong to features that are switched off. The line below gives the
+total over all faults as well, which needs no analysis and no argument about
+it. Without a waive list there is no such line, and the table is over all
+faults.
 
 ## The outcomes
 

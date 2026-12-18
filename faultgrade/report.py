@@ -203,20 +203,23 @@ def report(cfg: Config, name: str, csv_out: Path | None,
               + "".join(f"{k[o]:>9}" for o in _RUN)
               + (f"{_no_result(k):>10}" if incomplete else ""))
     print()
-    print("Coverage in %, detection mechanisms added up from left to right")
-    head = (f"{'':<12}{'-------- all faults --------':>34}{'------ without waived ------':>36}")
+    any_waived = sum(rows[-1][3].values()) > 0
+    print("Coverage in %" + (" of the faults not waived" if any_waived else "")
+          + "; mechanisms added up from left to right")
+    head = f"{'unit':<12}{'sig':>10}{'+trap':>8}{'+hang':>8}{'+abn':>8}"
     print(head)
-    cols = f"{'sig':>10}{'+trap':>8}{'+hang':>8}{'+abn':>8}"
-    print(f"{'unit':<12}{cols}{'':2}{cols}")
-    print("-" * 82)
+    print("-" * len(head))
     for i, (unit, e, k, w) in enumerate(rows):
         if i == len(rows) - 1:
-            print("-" * 82)
-        # Over every fault, with or without a result.
-        e_run, k_run = sum(e.values()), sum(k.values())
-        a, b = _detected(e), _detected(k)
-        print(f"{unit:<12}{_pct(a[0], e_run):>10}" + "".join(f"{_pct(n, e_run):>8}" for n in a[1:])
-              + f"{_pct(b[0], k_run):>12}" + "".join(f"{_pct(n, k_run):>8}" for n in b[1:]))
+            print("-" * len(head))
+        # Over every fault that is not waived, with or without a result.
+        k_run = sum(k.values())
+        b = _detected(k)
+        print(f"{unit:<12}{_pct(b[0], k_run):>10}" + "".join(f"{_pct(n, k_run):>8}" for n in b[1:]))
+    if any_waived:
+        e = rows[-1][1]
+        print(f"With the {sum(rows[-1][3].values())} waived faults counted as not detected: "
+              f"{_pct(_detected(e)[3], sum(e.values()))} % (total, +abn)")
     print()
     print("sig: the program's own signature check failed    trap: unexpected trap")
     print("hang: no result within the cycle limit")

@@ -227,12 +227,12 @@ writes a workbook that goes on from here, see [fmeda.md](fmeda.md).
 
 ### Which figure to take
 
-The report gives coverage over all faults, and without the waived ones. The
-second is the one to take for the diagnostic coverage (DC) of the self-test for
+The report gives coverage without the waived faults, and the total over all
+faults in the line below it. The first is the one to take for the diagnostic coverage (DC) of the self-test for
 permanent faults: of the faults not shown to be without effect, how many are
 detected. A fault that is neither waived nor detected counts against it,
 whether or not it could do harm. It rests on what the project ties off staying
-so in the system; the first needs no analysis.
+so in the system; the total over all faults needs no analysis.
 
 Neither is a single-point fault metric (SPFM). That is a figure of a whole
 hardware element: it weighs faults by their failure rates and counts every
