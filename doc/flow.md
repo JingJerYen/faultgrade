@@ -94,8 +94,9 @@ How a run is classified is in [report.md](report.md#the-outcomes).
 ## All steps at once
 
 `faultgrade run <program>` goes through the steps in order and prints a line
-for each; what the steps themselves print goes to `faultgrade.log` in the
-build directory. Without a program it takes those listed as `programs` in
+for each. `faultgrade.log` in the build directory has the same lines, the
+command and when it was given, and under the line of a step what it printed
+besides, such as the fault list by unit. Without a program it takes those listed as `programs` in
 `[campaign]` of the configuration, and has a campaign and a coverage step for
 each. If the configuration lists none, the testbench is run without a program,
 in a campaign called `selftest`.

@@ -21,7 +21,6 @@ before them is not current, and leave it at that.
 
 from __future__ import annotations
 
-import contextlib
 import shutil
 import time
 from pathlib import Path
@@ -128,14 +127,12 @@ def warn_old_results(cfg: Config, name: str) -> None:
 
 # faultgrade run
 
-@contextlib.contextmanager
-def _logged(log: Path, title: str):
-    """What a step prints goes to the log, under a heading."""
-    with open(log, "a") as f:
-        f.write(f"\n==== {title}\n\n")
-        f.flush()
-        with contextlib.redirect_stdout(f):
-            yield
+def _command_line() -> str:
+    """The command as it was given, and when: the first line of the log."""
+    import datetime
+    import sys
+    when = datetime.datetime.now().isoformat(sep=" ", timespec="seconds")
+    return f"$ faultgrade {' '.join(sys.argv[1:])}    ({when})"
 
 
 def _header(cfg: Config) -> None:
@@ -163,7 +160,7 @@ def _simulators(cfg: Config, number: str, log: Path, jobs: int,
     from . import build
     ui.begin(number)
     start = time.monotonic()
-    with _logged(log, number):
+    with ui.details():
         done = build.build(cfg, jobs, [] if only_golden else None, golden)
     built = [n for n, s in done.items() if s == build.BUILT]
     failed = [n for n, s in done.items() if s == FAILED]
@@ -222,11 +219,17 @@ def _footer(command: str, programs: list[tuple[Path, str]], listed: bool, log: P
 def run_rtl(cfg: Config, programs: list[tuple[Path, str]], jobs: int, fresh: bool,
             listed: bool = False) -> int:
     """`programs`: each with the name of its campaign. `listed`: they are the
-    programs of the configuration, which `report` takes without being told."""
+    programs of the configuration, which `report` takes without being told.
+    What it prints goes to faultgrade.log as well, with what each step printed
+    besides under its line."""
     _check_programs(programs)
     log = cfg.build / "faultgrade.log"
-    log.parent.mkdir(parents=True, exist_ok=True)
-    log.write_text(f"faultgrade {__version__} run {' '.join(str(p or '') for p, _ in programs)}\n")
+    with ui.logged_to(log, _command_line()):
+        return _run_rtl(cfg, programs, jobs, fresh, listed, log)
+
+
+def _run_rtl(cfg: Config, programs: list[tuple[Path, str]], jobs: int, fresh: bool,
+             listed: bool, log: Path) -> int:
     _header(cfg)
 
     from .partition import read_manifest
@@ -238,7 +241,7 @@ def run_rtl(cfg: Config, programs: list[tuple[Path, str]], jobs: int, fresh: boo
     else:
         ui.begin("1. Fault list")
         start = time.monotonic()
-        with _logged(log, "1. Fault list"):
+        with ui.details():
             manifest = list_faults(cfg)
         ui.end(f"{_faults_count(manifest)} faults, {_n(len(manifest), 'group')}; made in "
                f"{ui.duration(time.monotonic() - start)}")
@@ -259,7 +262,7 @@ def run_rtl(cfg: Config, programs: list[tuple[Path, str]], jobs: int, fresh: boo
     else:
         ui.begin("2. Waive analysis")
         start = time.monotonic()
-        with _logged(log, "2. Waive analysis"):
+        with ui.details():
             rc = waive_faults(cfg)
         if rc:
             ui.end(f"FAILED; see {ui.shown(log)}")
@@ -280,13 +283,16 @@ def run_rtl(cfg: Config, programs: list[tuple[Path, str]], jobs: int, fresh: boo
 def run_gate(rtl: Config, cfg: Config, programs: list[tuple[Path, str]], jobs: int,
              fresh: bool, listed: bool = False) -> int:
     """`cfg` is the gate configuration, `rtl` the one of the RTL flow."""
-    from .gate import check, netlist_dir, sites, synth
-    from .partition import read_manifest
     _check_programs(programs)
     log = cfg.build / "faultgrade.log"
-    log.parent.mkdir(parents=True, exist_ok=True)
-    log.write_text(f"faultgrade {__version__} run --gate "
-                   f"{' '.join(str(p or '') for p, _ in programs)}\n")
+    with ui.logged_to(log, _command_line()):
+        return _run_gate(rtl, cfg, programs, jobs, fresh, listed, log)
+
+
+def _run_gate(rtl: Config, cfg: Config, programs: list[tuple[Path, str]], jobs: int,
+              fresh: bool, listed: bool, log: Path) -> int:
+    from .gate import check, netlist_dir, sites, synth
+    from .partition import read_manifest
     _header(rtl)
 
     if not _simulators(rtl, "1. RTL golden simulator", log, jobs, only_golden=True):
@@ -301,7 +307,7 @@ def run_gate(rtl: Config, cfg: Config, programs: list[tuple[Path, str]], jobs: i
         ui.begin("2. Netlist")
         start = time.monotonic()
         inputs = stamps.netlist(cfg)
-        with _logged(log, "2. Netlist"):
+        with ui.details():
             synth.synthesise(cfg)
         stamps.record(cfg, "netlist", inputs)
         ui.end(f"made in {ui.duration(time.monotonic() - start)}")
@@ -313,7 +319,7 @@ def run_gate(rtl: Config, cfg: Config, programs: list[tuple[Path, str]], jobs: i
                 f"up to date")
     else:
         ui.begin("3. Fault list")
-        with _logged(log, "3. Fault list"):
+        with ui.details():
             manifest = list_gate_faults(cfg)
         ui.end(f"{_faults_count(manifest)} faults, {_n(len(manifest), 'group')}")
 
@@ -324,7 +330,7 @@ def run_gate(rtl: Config, cfg: Config, programs: list[tuple[Path, str]], jobs: i
     from .campaign import need_program
     for program, _ in programs:
         need_program(rtl, program, "faultgrade run --gate [program]")
-        with _logged(log, f"5. Netlist against the RTL on {program}"):
+        with ui.details():
             same = check.against_rtl(rtl, cfg, program)
         if not same:
             ui.end(f"they DIFFER on {_named(program)}; see {ui.shown(log)}")
@@ -348,7 +354,7 @@ def run_gate(rtl: Config, cfg: Config, programs: list[tuple[Path, str]], jobs: i
         from .gate import fmeda
         ui.begin(f"{number}. FMEDA workbook")
         for _, name in programs:
-            with _logged(log, f"{number}. FMEDA workbook {name}"):
+            with ui.details():
                 rc = fmeda.run(cfg, name)
             if rc:
                 ui.end(f"FAILED; see {ui.shown(log)}")

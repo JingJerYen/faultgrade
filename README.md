@@ -110,8 +110,8 @@ the command to go on with.
 
 `run` does a step only if its result is not current: run again after a change,
 it does what the change makes necessary and no more. It can be interrupted;
-the same command continues. What the steps print goes to `faultgrade.log` in
-the build directory. A campaign is named after the program's file, `selftest`
+the same command continues. `faultgrade.log` in the build directory has what
+was on the screen, and under each step what it printed besides. A campaign is named after the program's file, `selftest`
 for `build/selftest.hex`; `--name` gives it another name, and then `report`
 wants that name too.
 
