@@ -33,4 +33,5 @@ version = { attr = "faultgrade.__version__" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["sim: runs the example with Verilator; skipped without it"]
+markers = ["sim: runs the example with Verilator; skipped without it",
+           "gate: runs the example with Verilator and Yosys; skipped without them"]

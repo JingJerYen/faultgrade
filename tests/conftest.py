@@ -46,11 +46,14 @@ def minimal(tmp_path):
     return write(tmp_path / "faultgrade.toml", MINIMAL)
 
 
-def faultgrade(cwd: Path, *args: str, env: dict | None = None) -> subprocess.CompletedProcess:
-    """faultgrade from this checkout, run in `cwd`, without Yosys: the analysis
-    of faults without effect is then skipped, and the figures do not depend on
-    which Yosys there is."""
-    e = {**os.environ, "PYTHONPATH": str(ROOT), "YOSYS": "no-yosys-for-the-tests"}
+def faultgrade(cwd: Path, *args: str, env: dict | None = None,
+               yosys: bool = False) -> subprocess.CompletedProcess:
+    """faultgrade from this checkout, run in `cwd`. Without Yosys unless
+    `yosys`: the analysis of faults without effect is then skipped, and the
+    figures do not depend on which Yosys there is."""
+    e = {**os.environ, "PYTHONPATH": str(ROOT)}
+    if not yosys:
+        e["YOSYS"] = "no-yosys-for-the-tests"
     e.update(env or {})
     return subprocess.run([sys.executable, "-m", "faultgrade", *args], cwd=cwd, env=e,
                           capture_output=True, text=True)
@@ -58,6 +61,12 @@ def faultgrade(cwd: Path, *args: str, env: dict | None = None) -> subprocess.Com
 
 def has_verilator() -> bool:
     return shutil.which(os.environ.get("VERILATOR") or "verilator") is not None
+
+
+def has_yosys() -> str | None:
+    """None if Yosys and the solver are there, else what is missing."""
+    from faultgrade.flow import _yosys_missing
+    return _yosys_missing()
 
 
 def example_copy(dest: Path) -> Path:

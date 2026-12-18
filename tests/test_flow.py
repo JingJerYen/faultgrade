@@ -31,8 +31,8 @@ EXPECTED = Path(__file__).parent / "expected"
 COVERAGE = "94.89 %: 835 of 880 faults detected"
 
 
-def run(cwd: Path, *args: str) -> str:
-    r = faultgrade(cwd, *args)
+def run(cwd: Path, *args: str, yosys: bool = False) -> str:
+    r = faultgrade(cwd, *args, yosys=yosys)
     assert r.returncode == 0, f"faultgrade {' '.join(args)}:\n{r.stdout}\n{r.stderr}"
     assert "Traceback" not in r.stderr
     return r.stdout
@@ -43,15 +43,17 @@ def steps(out: str) -> dict[str, str]:
     return {m[1].strip(): m[2] for m in re.finditer(r"^\s*[\d.]+ (.+?) \.{3,} (.*)$", out, re.M)}
 
 
-def outcomes(cwd: Path) -> str:
-    """signal,bit,sa,outcome of every fault, from the report's CSV."""
-    run(cwd, "rtl", "report", "--csv", "faults.csv")
+def outcomes(cwd: Path, flow: str = "rtl", missed_only: bool = False) -> str:
+    """signal,bit,sa,outcome of every fault, or of those not detected, from
+    the report's CSV."""
+    run(cwd, flow, "report", "--csv", "faults.csv", yosys=flow == "gate")
     rows = csv.DictReader(open(cwd / "faults.csv"))
     out = io.StringIO()
     w = csv.writer(out, lineterminator="\n")
     w.writerow(["signal", "bit", "sa", "outcome"])
     for r in rows:
-        w.writerow([r["signal"], r["bit"], r["sa"], r["outcome"]])
+        if not (missed_only and r["outcome"].startswith("detected")):
+            w.writerow([r["signal"], r["bit"], r["sa"], r["outcome"]])
     return out.getvalue()
 
 

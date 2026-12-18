@@ -168,7 +168,10 @@ python3 -m pytest -m "not sim"    # without Verilator, a few seconds
 
 The tests marked `sim` run the RTL flow on the example, without Yosys, and
 compare the report and the outcome of every fault with
-[tests/expected](tests/expected). A change that is meant to change them writes
+[tests/expected](tests/expected). Those marked `gate` need Yosys as well: the
+analysis of faults without effect, the gate-level flow and the FMEDA workbook.
+Their figures depend on the version of Yosys; those of tests/expected come
+from the OSS CAD Suite that [docker/Dockerfile](docker/Dockerfile) has. A change that is meant to change them writes
 them again with `FG_UPDATE_EXPECTED=1 python3 -m pytest tests/test_flow.py`;
 the difference goes into the same commit. GitHub runs them on every push, as
 [.github/workflows/tests.yml](.github/workflows/tests.yml) says.

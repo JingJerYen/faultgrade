@@ -4,7 +4,8 @@
 
 # The tests on every push and pull request: those without a simulator on the
 # oldest and the newest Python there is, those with Verilator in the image of
-# the version the flow needs.
+# the version the flow needs, and those with Yosys as well. Yosys is that of
+# docker/Dockerfile: the gate-level figures of tests/expected depend on it.
 
 name: tests
 
@@ -40,4 +41,47 @@ jobs:
       - uses: actions/checkout@v5
       - run: apt-get update && apt-get install -y --no-install-recommends python3-venv
       - run: python3 -m venv /opt/venv && /opt/venv/bin/pip install '.[test]'
-      - run: /opt/venv/bin/python -m pytest -v -rs
+      - run: /opt/venv/bin/python -m pytest -m "not gate" -v -rs
+
+  gate:
+    name: gate-level flow on the example, Yosys of the OSS CAD Suite ${{ matrix.suite }}
+    runs-on: ubuntu-24.04
+    container: docker.io/verilator/verilator:v5.052
+    strategy:
+      matrix:
+        include:
+          - suite: "20260902"
+            sha256: d7d24ec3bdecfbc1a8f69c42b5190045571546f4f8293446bc08fc3139e641da
+    env:
+      YOSYS: /opt/oss-cad-suite/bin/yosys
+      SAT_SOLVER: yices-sat -m
+    steps:
+      - uses: actions/checkout@v5
+      - run: apt-get update && apt-get install -y --no-install-recommends
+             ca-certificates curl python3-venv
+      # Of the suite (2.5 GB), Yosys with its slang frontend and the solver,
+      # as in docker/Dockerfile; kept between runs.
+      - id: cache
+        uses: actions/cache@v5
+        with:
+          path: /opt/oss-cad-suite
+          key: oss-cad-suite-${{ matrix.suite }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          date=$(echo ${{ matrix.suite }} | sed 's/\(....\)\(..\)\(..\)/\1-\2-\3/')
+          curl -sSfL --retry 3 -o /tmp/suite.tgz https://github.com/YosysHQ/oss-cad-suite-build/releases/download/$date/oss-cad-suite-linux-x64-${{ matrix.suite }}.tgz
+          echo "${{ matrix.sha256 }}  /tmp/suite.tgz" | sha256sum -c
+          cd /opt && tar xzf /tmp/suite.tgz --wildcards \
+              oss-cad-suite/VERSION oss-cad-suite/license oss-cad-suite/share/yosys \
+              'oss-cad-suite/*/yosys' 'oss-cad-suite/*/yosys-abc' 'oss-cad-suite/*/yices-sat' \
+              oss-cad-suite/bin/yosys-config \
+              oss-cad-suite/lib/tcl8.6 'oss-cad-suite/lib/ld-linux-x86-64.so*' \
+              'oss-cad-suite/lib/libc.so*' 'oss-cad-suite/lib/libm.so*' \
+              'oss-cad-suite/lib/libstdc++.so*' 'oss-cad-suite/lib/libgcc_s.so*' \
+              'oss-cad-suite/lib/libffi.so*' 'oss-cad-suite/lib/libz.so*' \
+              'oss-cad-suite/lib/libtcl8.6.so*' 'oss-cad-suite/lib/libreadline.so*' \
+              'oss-cad-suite/lib/libtinfo.so*'
+          rm /tmp/suite.tgz
+      - run: python3 -m venv /opt/venv && /opt/venv/bin/pip install '.[test,fmeda]'
+      - run: /opt/venv/bin/python -m faultgrade tools
+      - run: /opt/venv/bin/python -m pytest -m gate -v -rs

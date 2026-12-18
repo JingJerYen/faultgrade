@@ -1,0 +1,40 @@
+Campaign selftest: 219 cycles fault-free
+
+Coverage 86.31 %: 5565 of 6448 faults detected (6478 in all, 30 waived)
+
+unit          faults  waived    kept  detected       %  missed  observed
+------------------------------------------------------------------------
+alu             2588      30    2558      2133   83.39     425        10
+multiplier      1578       0    1578      1370   86.82     208         0
+registers        640       0     640       568   88.75      72         0
+control         1672       0    1672      1494   89.35     178         6
+------------------------------------------------------------------------
+total           6478      30    6448      5565   86.31     883        16
+
+Detected by:  signature 5436, hang 129
+Monitor:      detects the same 5565 faults
+Tests:        1: 2219   2: 1851   3: 1495
+Waived:       3 CONST0, 17 CONST1, 10 UNOBSERVABLE; all 30 passed silently, as the analysis says
+
+Missed and observed: these reached the outputs of the design undetected
+  u_dut.u_calc.U167.A SA1             control     from cycle 162
+  u_dut.u_calc.res_valid_o_reg.D SA1  control     from cycle 6
+  u_dut.u_calc.res_valid_o_reg.Q SA1  control     from cycle 5
+  u_dut.u_calc.U86.A SA1              control     from cycle 6
+  u_dut.u_calc.U86.B SA1              control     from cycle 147
+  u_dut.u_calc.U86.Y SA1              control     from cycle 6
+  u_dut.u_calc.u_alu.U119.A SA1       alu         from cycle 127
+  u_dut.u_calc.u_alu.U120.A SA1       alu         from cycle 127
+  u_dut.u_calc.u_alu.U121.A SA1       alu         from cycle 123
+  u_dut.u_calc.u_alu.U124.Y SA1       alu         from cycle 123
+  ... and 6 more: `faultgrade gate report --csv faults.csv` lists every fault
+
+missed: not detected. observed: of those, the ones that made the design's outputs
+differ from the fault-free run.
+
+By instance of the RTL hierarchy; cells %: its share of all cells
+instance              cells  flops  cells %  faults  waived    kept  detected       %
+-------------------------------------------------------------------------------------
+u_dut.u_calc            294     82    31.61    2312       0    2312      2062   89.19
+u_dut.u_calc.u_alu      419      0    45.05    2588      30    2558      2133   83.39
+u_dut.u_calc.u_mul      217     55    23.33    1578       0    1578      1370   86.82
