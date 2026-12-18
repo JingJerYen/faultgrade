@@ -9,10 +9,10 @@
     result   what happened when the fault was injected; no row = not run yet
     waive    the faults the analysis found to have no effect, and why
 
-Faults carry their unit and declaring module, so coverage can be broken down
-either way without going back to the fault list. They do not carry the chunk
-they are simulated in: that changes when the list is cut again, and a result
-does not depend on it.
+Faults carry their declaring module, which comes from the sources like the
+fault itself. They do not carry what the configuration decides and can change
+without a result changing: the group a fault is simulated in, and the unit it
+is counted under. Those are looked up when they are needed.
 """
 
 from __future__ import annotations
@@ -40,7 +40,6 @@ CREATE TABLE IF NOT EXISTS fault (
     signal  TEXT NOT NULL,
     bit     INTEGER NOT NULL,
     sa      INTEGER NOT NULL,
-    unit    TEXT NOT NULL,
     module  TEXT NOT NULL,
     var     TEXT NOT NULL,
     UNIQUE (signal, bit, sa)
@@ -92,7 +91,7 @@ def load_waive(con: sqlite3.Connection, rows: list[tuple[str, int, int, str]]) -
 
 # Raised whenever the tables change, so that a database made by an older
 # version of the flow is refused instead of misread.
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 
 def connect(path: Path) -> sqlite3.Connection:
@@ -107,4 +106,11 @@ def connect(path: Path) -> sqlite3.Connection:
     con.execute("PRAGMA journal_mode=WAL")
     con.executescript(SCHEMA)
     con.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+    return con
+
+
+def with_units(con: sqlite3.Connection, unit_of) -> sqlite3.Connection:
+    """`con` with unit_of(signal) in SQL: the unit a fault is counted under, as
+    the configuration has it now."""
+    con.create_function("unit_of", 1, unit_of, deterministic=True)
     return con

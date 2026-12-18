@@ -53,7 +53,8 @@ Paths are relative to the list they are in.
 | `group_signals` | signals per simulator, default 50. A simulator gets slower with each |
 | `[[faults.unit]]` | `name` and `prefix`, a list: what a fault is counted under in the tables. The first unit with a prefix that the path starts with; without any it is `other` |
 
-Units are used by both flows.
+Units are used by both flows. They can be changed at any time: a report
+takes them from the configuration as it is, and no campaign is run again.
 
 ## `[gate]`
 

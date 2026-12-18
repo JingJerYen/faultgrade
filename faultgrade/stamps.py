@@ -52,11 +52,16 @@ def _source_files(cfg: Config) -> list[Path]:
     return list(dict.fromkeys(files))
 
 
-def faults(cfg: Config) -> str:
-    """The RTL fault list: the sources, and how they are read and cut."""
+def _sites(cfg: Config) -> str:
+    """What decides which faults there are: the sources, and how they are read."""
     return digest(__version__, *_source_files(cfg), cfg.design.defines, cfg.top, cfg.module,
-                  cfg.instance, cfg.scope, cfg.exclude, cfg.group_signals,
-                  [(u.name, u.prefixes) for u in cfg.units])
+                  cfg.instance, cfg.scope, cfg.exclude)
+
+
+def faults(cfg: Config) -> str:
+    """The RTL fault list: its faults, how they are cut, and the units in its
+    tables."""
+    return digest(_sites(cfg), cfg.group_signals, [(u.name, u.prefixes) for u in cfg.units])
 
 
 # The tools are not among the inputs: which one is used is a matter of the
@@ -65,7 +70,9 @@ def faults(cfg: Config) -> str:
 
 def waive(cfg: Config) -> str:
     """The analysis of faults without effect: the fault list, and the rewrites."""
-    return digest(faults(cfg), [(r.file, r.find, r.replace) for r in cfg.rewrites],
+    # Not the units, nor how the list is cut: they change no fault's effect, and
+    # the analysis can take minutes.
+    return digest(_sites(cfg), [(r.file, r.find, r.replace) for r in cfg.rewrites],
                   *(r.file for r in cfg.rewrites))
 
 

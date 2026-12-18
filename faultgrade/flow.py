@@ -40,7 +40,6 @@ def list_faults(cfg: Config) -> list[dict]:
     inputs = stamps.faults(cfg)
     signals = enum.enumerate_signals(cfg)
     listing = cfg.faults_dir / "signals.csv"
-    before = listing.read_bytes() if listing.exists() else None
     enum.write_signals(signals, listing)
     print(enum.summary(signals))
     if not any(s.status == "ok" for s in signals):
@@ -51,7 +50,8 @@ def list_faults(cfg: Config) -> list[dict]:
     print(f"{len(chunks)} groups of up to {cfg.group_signals} signals, a simulator each, in "
           f"{ui.shown(cfg.faults_dir)}")
     old_waive = cfg.faults_dir / "waive.csv"
-    if before != listing.read_bytes() and old_waive.exists():
+    # It stays if the faults are the same: the units and the groups change nothing.
+    if old_waive.exists() and not stamps.current(cfg, "waive", stamps.waive(cfg)):
         old_waive.unlink()
         stamps.forget(cfg, "waive")
         print("the waive list belonged to the old fault list and was removed; "
@@ -85,11 +85,12 @@ def warn_stale(cfg: Config, before: str, gate: Config | None = None) -> None:
         later = order[order.index(before) + 1:]
         if "faults" not in later and before != "faults" and \
                 _stale(cfg, "faults", stamps.faults(cfg)):
-            ui.warn("the fault list is older than the sources; `faultgrade faults` makes it "
-                    "again, or `faultgrade run` does every step that is needed")
+            ui.warn("the fault list is not current: made from other sources or settings; "
+                    "`faultgrade faults` makes it again, or `faultgrade run` does every step that is needed")
         if before in ("campaign", "report") and (cfg.faults_dir / "waive.csv").exists() and \
                 _stale(cfg, "waive", stamps.waive(cfg)):
-            ui.warn("the waive list is older than the sources; `faultgrade waive` makes it again")
+            ui.warn("the waive list is not current: made from another fault list; "
+                    "`faultgrade waive` makes it again")
         if before == "campaign" and (cfg.sim_dir / GOLDEN).exists():
             from .build import stale
             if old := stale(cfg):
@@ -99,11 +100,12 @@ def warn_stale(cfg: Config, before: str, gate: Config | None = None) -> None:
     from .gate import netlist_dir, sites
     netlist_old = _stale(gate, "netlist", stamps.netlist(gate))
     if before != "netlist" and netlist_old:
-        ui.warn("the netlist is older than the sources; `faultgrade gate netlist` makes it again")
+        ui.warn("the netlist is not current: made from other sources; "
+                "`faultgrade gate netlist` makes it again")
     if before in ("build", "campaign", "report", "fmeda") and \
             _stale(gate, "faults", stamps.gate_faults(gate, netlist_dir(gate))):
-        ui.warn("the gate fault list is older than the netlist; `faultgrade gate faults` makes "
-                "it again")
+        ui.warn("the gate fault list is not current: made from another netlist or other "
+                "settings; `faultgrade gate faults` makes it again")
     if before == "campaign" and (gate.sim_dir / GOLDEN).exists():
         from .build import stale
         if old := stale(gate, sites.golden(gate)):

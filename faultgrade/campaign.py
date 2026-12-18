@@ -203,9 +203,9 @@ def _load_faults(con, manifest: list[dict]) -> bool:
             for s in csv.DictReader(f):
                 for bit in range(int(s["width"])):
                     for sa in (0, 1):
-                        rows.append((s["path"], bit, sa, s["unit"], s["module"], s["var"]))
-    con.executemany("INSERT OR IGNORE INTO fault (signal, bit, sa, unit, module, var) "
-                    "VALUES (?, ?, ?, ?, ?, ?)", rows)
+                        rows.append((s["path"], bit, sa, s["module"], s["var"]))
+    con.executemany("INSERT OR IGNORE INTO fault (signal, bit, sa, module, var) "
+                    "VALUES (?, ?, ?, ?, ?)", rows)
     con.commit()
     return con.execute("SELECT COUNT(*) FROM fault").fetchone()[0] == len(rows)
 

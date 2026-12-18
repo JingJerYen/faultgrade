@@ -76,7 +76,7 @@ def _monitor(con, units: list[str], window: tuple[int, int]) -> None:
     by_unit: dict[str, Counter] = {}
     only: Counter = Counter()   # rule -> faults the monitor detects and the program does not
     for unit, outcome, verdict, n in con.execute(
-            "SELECT f.unit, r.outcome, r.monitor, COUNT(*) FROM fault f "
+            "SELECT unit_of(f.signal), r.outcome, r.monitor, COUNT(*) FROM fault f "
             "LEFT JOIN result r ON r.fault_id = f.id GROUP BY 1, 2, 3"):
         program = outcome in db.DETECTED
         monitor = verdict is not None and verdict != "pass"
@@ -119,11 +119,11 @@ def _monitor(con, units: list[str], window: tuple[int, int]) -> None:
 
 def summary(cfg: Config, name: str) -> list[str]:
     """Coverage in a few lines, for the end of `faultgrade run`."""
-    con = db.connect(campaign_db(cfg, name))
+    con = db.with_units(db.connect(campaign_db(cfg, name)), cfg.unit_of)
     db.load_waive(con, waive.read(cfg.faults_dir / "waive.csv"))
     per: dict[str, Counter] = {}
     for unit, outcome, waived, n in con.execute(
-            "SELECT f.unit, r.outcome, w.reason IS NOT NULL, COUNT(*) FROM fault f "
+            "SELECT unit_of(f.signal), r.outcome, w.reason IS NOT NULL, COUNT(*) FROM fault f "
             "LEFT JOIN result r ON r.fault_id = f.id LEFT JOIN waive w ON w.fault_id = f.id "
             "GROUP BY 1, 2, 3"):
         c = per.setdefault(unit, Counter())
@@ -157,7 +157,7 @@ def summary(cfg: Config, name: str) -> list[str]:
 
 def report(cfg: Config, name: str, csv_out: Path | None,
            run_command: str = "faultgrade run") -> int:
-    con = db.connect(campaign_db(cfg, name, run_command))
+    con = db.with_units(db.connect(campaign_db(cfg, name, run_command)), cfg.unit_of)
     prog = con.execute("SELECT golden_cycles, monitor_min, monitor_max FROM program").fetchone()
     # The analysis may have been run, or run again, after the campaign.
     db.load_waive(con, waive.read(cfg.faults_dir / "waive.csv"))
@@ -166,7 +166,7 @@ def report(cfg: Config, name: str, csv_out: Path | None,
     kept: dict[str, Counter] = {}     # the same, without the waived faults
     waived: dict[str, Counter] = {}   # unit -> reason -> faults
     for unit, outcome, reason, n in con.execute(
-            "SELECT f.unit, COALESCE(r.outcome, 'not_run'), w.reason, COUNT(*) FROM fault f "
+            "SELECT unit_of(f.signal), COALESCE(r.outcome, 'not_run'), w.reason, COUNT(*) FROM fault f "
             "LEFT JOIN result r ON r.fault_id = f.id LEFT JOIN waive w ON w.fault_id = f.id "
             "GROUP BY 1, 2, 3"):
         every.setdefault(unit, Counter())[outcome] += n
@@ -290,7 +290,7 @@ def report(cfg: Config, name: str, csv_out: Path | None,
                         "end_result", "end_cycle", "value", "test", "obs_differs",
                         "obs_first_diff", "detail", "monitor"])
             for row in con.execute(
-                    "SELECT f.signal, f.bit, f.sa, f.unit, f.module, w.reason, r.outcome, "
+                    "SELECT f.signal, f.bit, f.sa, unit_of(f.signal), f.module, w.reason, r.outcome, "
                     "r.end_result, r.end_cycle, r.value, r.test, r.obs_differs, "
                     "r.obs_first_diff, r.detail, r.monitor "
                     "FROM fault f LEFT JOIN result r ON r.fault_id = f.id "
