@@ -130,7 +130,7 @@ def _monitor(con, window: tuple[int, int], detected: int) -> list[str]:
 
 
 def summary(cfg: Config, name: str) -> list[str]:
-    """Coverage in a few lines, for the end of `faultgrade run`."""
+    """Coverage in a few lines, for the end of `faultgrade rtl`."""
     con = db.with_units(db.connect(campaign_db(cfg, name)), cfg.unit_of)
     db.load_waive(con, waive.read(cfg.faults_dir / "waive.csv"))
     units, per = _counts(cfg, con)
@@ -167,7 +167,7 @@ def _wrapped(label: str, items: list[str], width: int = 80) -> str:
 
 
 def report(cfg: Config, name: str, csv_out: Path | None,
-           run_command: str = "faultgrade run") -> int:
+           run_command: str = "faultgrade rtl") -> int:
     con = db.with_units(db.connect(campaign_db(cfg, name, run_command)), cfg.unit_of)
     prog = con.execute("SELECT golden_cycles, monitor_min, monitor_max FROM program").fetchone()
     # The analysis may have been run, or run again, after the campaign.
@@ -266,7 +266,7 @@ def report(cfg: Config, name: str, csv_out: Path | None,
         else:
             print(f"{'Waived:':<14}{text}; all {checked} passed silently, as the analysis says")
     else:
-        print(f"{'Waived:':<14}none; `faultgrade waive` finds the faults without effect")
+        print(f"{'Waived:':<14}none; `faultgrade rtl waive` finds the faults without effect")
 
     observed = con.execute(
         "SELECT f.signal, f.bit, f.sa, unit_of(f.signal), r.obs_first_diff FROM fault f "
@@ -286,7 +286,7 @@ def report(cfg: Config, name: str, csv_out: Path | None,
             print(f"  {n:<{w}}  {unit:<{width}}from cycle {cycle}")
         if len(observed) > _OBSERVED_SHOWN:
             print(f"  ... and {len(observed) - _OBSERVED_SHOWN} more: "
-                  f"`{'faultgrade gate report' if run_command == 'faultgrade gate' else 'faultgrade report'} "
+                  f"`{'faultgrade gate report' if run_command == 'faultgrade gate' else 'faultgrade rtl report'} "
                   f"--csv faults.csv` lists every fault")
     print()
     print("missed: not detected. observed: of those, the ones that made the design's outputs")

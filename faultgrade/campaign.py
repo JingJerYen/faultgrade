@@ -97,7 +97,7 @@ def campaign_db(cfg: Config, name: str, run_command: str | None = None) -> Path:
     if path.exists():
         return path
     run_command = run_command or ("faultgrade gate" if cfg.build.name == "gate"
-                                  else "faultgrade run")
+                                  else "faultgrade rtl")
     there = sorted(p.parent.name for p in (cfg.build / "campaign").glob("*/results.db"))
     found = (f"there is: {', '.join(there)}" if there
              else f"there is none yet; `{run_command} [program]` makes one")
@@ -130,7 +130,7 @@ def _run(cmd: list[str], timeout: float) -> tuple[str, str | None]:
 
 
 def golden_run(cfg: Config, program: Path | None, out_dir: Path,
-               usage: str = "faultgrade run [program]") -> Golden:
+               usage: str = "faultgrade rtl [program]") -> Golden:
     """`usage` is the command with a program, for the error if the testbench
     needs one and was given none."""
     obs = out_dir / "golden.obs"
@@ -248,14 +248,14 @@ _RESULT_COLS = ["outcome", "end_result", "end_cycle", "value", "test", "obs_diff
 
 def run(cfg: Config, program: Path | None, name: str, jobs: int, only_chunks: list[str] | None,
         limit: int | None, fresh: bool = False, force=force_signal,
-        command: str = "faultgrade", number: str = "", discard_stale: bool = False) -> int:
+        command: str = "faultgrade rtl", number: str = "", discard_stale: bool = False) -> int:
     """`force` turns a fault into the bit the simulator forces, and the value.
     The gate-level flow passes its own: there a fault is a pin of a cell, and
     what is forced is a bit of the netlist's stuck-at vectors.
 
     `command` is how the flow is called, for the next step that the end of the
     output names. `number` is put before the numbers of the steps ("4." makes
-    them 4.1, 4.2, 4.3) when the campaign is a step of `faultgrade run`, which
+    them 4.1, 4.2, 4.3) when the campaign is a step of `faultgrade rtl`, which
     also passes `discard_stale`: results got from another program, from
     simulators built from other sources or with another fault list are then
     discarded rather than refused."""
@@ -279,7 +279,7 @@ def run(cfg: Config, program: Path | None, name: str, jobs: int, only_chunks: li
     ui.begin(label(1, "Golden run"), indent)
     try:
         if number:
-            usage = "faultgrade gate" if command.endswith("gate") else "faultgrade run"
+            usage = command
         else:
             usage = f"{command} campaign"
         need_program(cfg, program, f"{usage} [program]")

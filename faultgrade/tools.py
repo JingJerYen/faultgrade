@@ -9,7 +9,7 @@ was tested with. Another one is no error, but the netlist it makes may differ,
 and the figures with it.
 
 It exits with a failure if the flow at RTL level cannot run. What only
-`faultgrade waive`, the gate-level flow or the FMEDA workbook need is reported
+`faultgrade rtl waive`, the gate-level flow or the FMEDA workbook need is reported
 and left at that.
 
 A project that needs tools of its own can have them checked in the same table:

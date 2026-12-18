@@ -7,13 +7,13 @@ along is in [testbench.md](testbench.md), how to read the result in
 
 | step | command | does | writes to the build directory |
 | --- | --- | --- | --- |
-| fault list | `faultgrade faults` | lists the fault sites, cuts them into groups | `faults/` |
-| analysis | `faultgrade waive` | finds the faults without effect (optional) | `faults/waive.csv`, `analysis/` |
-| simulators | `faultgrade build` | one fault-free, one per group | `sim/` |
-| campaign | `faultgrade campaign` | one run per fault | `campaign/<name>/results.db` |
-| report | `faultgrade report` | the tables | |
+| fault list | `faultgrade rtl faults` | lists the fault sites, cuts them into groups | `faults/` |
+| analysis | `faultgrade rtl waive` | finds the faults without effect (optional) | `faults/waive.csv`, `analysis/` |
+| simulators | `faultgrade rtl build` | one fault-free, one per group | `sim/` |
+| campaign | `faultgrade rtl campaign` | one run per fault | `campaign/<name>/results.db` |
+| report | `faultgrade rtl report` | the tables | |
 
-`faultgrade run <program>` does them all, each only if it has to; see
+`faultgrade rtl <program>` does them all, each only if it has to; see
 [All steps at once](#all-steps-at-once). `faultgrade init` writes the
 configuration and a testbench to start from; see the
 [README](../README.md#a-project-of-your-own). `faultgrade/` is the code, one
@@ -32,7 +32,7 @@ the Ibex RISC-V core, with the core's configuration `small`.
 A fault is one bit of one RTL signal held at 0 or 1, from the moment the
 testbench reports `StatusInject` until the end of the run.
 
-`faultgrade faults` elaborates the design with pyslang and lists every net and
+`faultgrade rtl faults` elaborates the design with pyslang and lists every net and
 variable below the instance `scope`, with every element of an
 unpacked array as a signal of its own. A signal of width w stands for 2w
 faults. Generate branches the configuration does not select contribute nothing.
@@ -54,12 +54,12 @@ Everything that is not forceable is left to Verilator's optimiser, which may
 merge it with what drives it. A force still reaches only the readers of the
 forced signal: [forceable.md](forceable.md) shows why, on a toy design.
 
-`faultgrade build` builds them all, and a fault-free one called `golden`. A
+`faultgrade rtl build` builds them all, and a fault-free one called `golden`. A
 simulator whose sources and options have not changed is left as it is.
 
 ## A campaign
 
-`faultgrade campaign <program>` does three things, then classifies each run
+`faultgrade rtl campaign <program>` does three things, then classifies each run
 and stores the result.
 
 ![A campaign](img/campaign.svg)
@@ -83,7 +83,7 @@ Results go into the database as they come in. A campaign that was interrupted
 continues where it stopped; `--fresh` starts over. The database keeps what its
 results were got with: the program, the fault list, and a digest of the files
 the simulators were built from. If one of them has changed since, the campaign
-refuses to add to it and asks for `--fresh`; within `faultgrade run` the old
+refuses to add to it and asks for `--fresh`; within `faultgrade rtl` the old
 results are discarded instead. Which group a fault is simulated in is not kept:
 it is looked up when the fault is run, so the list can be cut again without
 losing a result. `--group` and `--limit` limit a run to some groups or to a
@@ -93,7 +93,7 @@ How a run is classified is in [report.md](report.md#the-outcomes).
 
 ## All steps at once
 
-`faultgrade run <program>` goes through the steps in order and prints a line
+`faultgrade rtl <program>` goes through the steps in order and prints a line
 for each. `faultgrade.log` in the build directory has the same lines, the
 command and when it was given, and under the line of a step what it printed
 besides, such as the fault list by unit. Without a program it takes those listed as `programs` in
@@ -116,8 +116,8 @@ A step is done again only if its result is not current. The fault list and the
 analysis keep, in `stamps/`, a digest of what they were made from: the source
 files and those in the directories of included files, the macros, the fields
 of the configuration they use. Which tools are used is left out, since that
-depends on the environment: after changing to another Yosys, run `waive` and
-`gate netlist` again by hand. A simulator is current when nothing Verilator
+depends on the environment: after changing to another Yosys, run
+`faultgrade rtl waive` and `faultgrade gate netlist` again by hand. A simulator is current when nothing Verilator
 read for it is newer than it and its command line is the same. A campaign
 continues unless its results were got with something else, as above. A fault list made again from changed sources
 that comes out the same leaves the files as they were, so no simulator is
@@ -139,7 +139,7 @@ leaves the design: the logic of a feature the configuration switches off, a
 bit that never changes held at the value it has anyway. Counting them as
 undetected says nothing about the self-test.
 
-`faultgrade waive` finds such faults without simulation. It synthesises the
+`faultgrade rtl waive` finds such faults without simulation. It synthesises the
 module named in `module` to a gate netlist with Yosys and gives a fault one of
 these reasons, or none:
 

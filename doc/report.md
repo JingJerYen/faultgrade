@@ -1,6 +1,6 @@
 # Reading the report
 
-`faultgrade report` prints what a campaign found. This page explains the
+`faultgrade rtl report` prints what a campaign found. This page explains the
 tables, what each outcome says about the self-test, and how to dig further. It
 is written for a campaign on the RTL. `faultgrade gate report` prints the same
 tables for one on the gate netlist, and one more; see
@@ -15,11 +15,11 @@ here to show how to read a report, not as a result to quote.
 ## Getting it
 
 ```sh
-faultgrade report --name stl                     # the tables
-faultgrade report --name stl --csv faults.csv    # and one row per fault
+faultgrade rtl report --name stl                     # the tables
+faultgrade rtl report --name stl --csv faults.csv    # and one row per fault
 ```
 
-`stl` is the name of the campaign: `run` and `campaign` name it after the
+`stl` is the name of the campaign: the flow and `campaign` name it after the
 program's file unless `--name` says otherwise, and `report` takes the program
 as well as the name.
 
@@ -322,7 +322,7 @@ report exit with a failure.
 Missed and observed: these reached the outputs of the design undetected
   u_core.u_top.instr_addr_o[0] stuck-at-1   top         from cycle 75
   ...
-  ... and 284 more: `faultgrade report --csv faults.csv` lists every fault
+  ... and 284 more: `faultgrade rtl report --csv faults.csv` lists every fault
 ```
 
 The first ten of the `observed` faults, with the cycle in which the outputs
@@ -345,13 +345,13 @@ WARNING: 1316 faults have no result (1316 not run). They count as not
 detected: the coverage below is a lower bound.
 ```
 
-Run `faultgrade run` again; it builds what is missing, and only the faults
+Run `faultgrade rtl` again; it builds what is missing, and only the faults
 without a result are run.
 
 ## Looking at one fault
 
 Every fault can be run again by hand. Take the simulator from the `group`
-column of `faultgrade report --csv`, which is where the signal is in the fault
+column of `faultgrade rtl report --csv`, which is where the signal is in the fault
 list as it is cut now, and give it the fault:
 
 ```sh

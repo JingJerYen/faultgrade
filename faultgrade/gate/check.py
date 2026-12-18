@@ -24,7 +24,7 @@ def against_rtl(rtl: Config, gate: Config, program: Path | None) -> bool:
     rtl_sim = sim_binary(rtl, GOLDEN)
     if not rtl_sim.exists():
         print(f"netlist not compared with the RTL: no RTL simulator at {rtl_sim} "
-              f"(`faultgrade build --golden` builds it)", flush=True)
+              f"(`faultgrade rtl build --golden` builds it)", flush=True)
         return True
     args = program_args(program)
     what = program.name if program else "the testbench without a program"

@@ -15,9 +15,9 @@ FG      := PYTHONPATH=.. $(PYTHON) -m faultgrade
 PROGRAM := build/selftest.hex
 
 .PHONY: rtl gate fmeda clean
-# faultgrade.toml lists the program, so `run` needs no more.
+# faultgrade.toml lists the program, so the flows need no more.
 rtl: $(PROGRAM)
-	$(FG) run
+	$(FG) rtl
 
 gate: $(PROGRAM)
 	$(FG) gate

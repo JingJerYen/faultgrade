@@ -94,9 +94,9 @@ def write(chunks: list[Chunk], cfg: Config) -> Path:
 def read_manifest(cfg: Config) -> list[dict]:
     path = cfg.faults_dir / "manifest.json"
     if not path.exists():
-        gate = "gate " if cfg.faults_dir.parent.name == "gate" else ""
-        raise RuntimeError(f"there is no fault list yet; `faultgrade {gate}faults` makes it, "
-                           f"or `faultgrade {'gate' if gate else 'run'}` every step")
+        flow = "gate" if cfg.faults_dir.parent.name == "gate" else "rtl"
+        raise RuntimeError(f"there is no fault list yet; `faultgrade {flow} faults` makes it, "
+                           f"or `faultgrade {flow}` every step")
     with open(path) as f:
         return json.load(f)["chunks"]
 

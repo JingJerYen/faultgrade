@@ -67,7 +67,7 @@ takes them from the configuration as it is, and no campaign is run again.
 
 | field | |
 | --- | --- |
-| `programs` | the programs `faultgrade run`, `campaign` and `report` take when they are given none; paths of files the testbench gets as `+program=`. Optional, and faultgrade does not make them |
+| `programs` | the programs `faultgrade rtl` and `faultgrade gate`, and their `campaign` and `report`, take when they are given none; paths of files the testbench gets as `+program=`. Optional, and faultgrade does not make them |
 | `hang_factor` | a run is stopped as hung after this many times the fault-free length and 1,000 cycles; default 2.0 |
 | `wall_timeout` | the limit for one run in seconds; default 120 |
 | `monitor_window` | two numbers, default `[0.5, 1.5]`: the [monitor](testbench.md#the-monitor)'s window is the first times the shortest, to the second times the longest time between two reports of the fault-free run |

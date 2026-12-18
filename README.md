@@ -74,7 +74,7 @@ writes both for a design:
 
 ```sh
 faultgrade init --top <module> <files of the design>   # or -f <file list>
-faultgrade run
+faultgrade rtl
 ```
 
 The testbench it writes drives every input with 0, compares every output with
@@ -95,40 +95,41 @@ with an interface or an inout port needs a module around it with plain ports.
 In the directory of the project's `faultgrade.toml`:
 
 ```sh
-faultgrade run <program>              # every step of the RTL flow, and the coverage
+faultgrade rtl <program>              # every step of the RTL flow, and the coverage
 faultgrade gate <program>             # every step of the gate-level flow, and the FMEDA workbook
-faultgrade report <program>           # the full report; gate report for the gate-level one
+faultgrade rtl report <program>       # the full report; gate report for the gate-level one
 ```
 
 With the programs listed as `programs` in `[campaign]` of the configuration,
-`faultgrade run` alone takes them all, one campaign each, and so does
-`faultgrade report`. A testbench that has its test in itself needs no program:
-then `faultgrade run` alone runs the campaign `selftest` without one.
+`faultgrade rtl` alone takes them all, one campaign each, and so does
+`faultgrade rtl report`, and the same for `gate`. A testbench that has its test
+in itself needs no program: then `faultgrade rtl` alone runs the campaign
+`selftest` without one.
 
 `faultgrade status` shows how far each flow has got, what is not current, and
 the command to go on with.
 
-`run` does a step only if its result is not current: run again after a change,
-it does what the change makes necessary and no more. It can be interrupted;
+`rtl` and `gate` do a step only if its result is not current: run again after
+a change, they do what the change makes necessary and no more. It can be interrupted;
 the same command continues. `faultgrade.log` in the build directory has what
 was on the screen, and under each step what it printed besides. A campaign is named after the program's file, `selftest`
-for `build/selftest.hex`; `--name` gives it another name, and then `report`
-wants that name too.
+for `build/selftest.hex`; `--name` gives it another name, and then
+`report` wants that name too.
 
 The steps are commands of their own as well:
 
 ```sh
-faultgrade faults                     # list the signals, cut them into groups
-faultgrade waive                      # find the faults without effect (optional, needs Yosys)
-faultgrade build                      # the simulators: one without faults, one per group
-faultgrade campaign <program>         # inject every fault
-faultgrade report <program>           # coverage by unit
+faultgrade rtl faults                 # list the signals, cut them into groups
+faultgrade rtl waive                  # find the faults without effect (optional, needs Yosys)
+faultgrade rtl build                  # the simulators: one without faults, one per group
+faultgrade rtl campaign <program>     # inject every fault
+faultgrade rtl report <program>       # coverage by unit
 ```
 
 and on a netlist
 
 ```sh
-faultgrade build --golden             # the RTL simulator, to compare the netlist with
+faultgrade rtl build --golden         # the RTL simulator, to compare the netlist with
 faultgrade gate netlist               # synthesise the design
 faultgrade gate faults                # list the pins, cut them into groups
 faultgrade gate build

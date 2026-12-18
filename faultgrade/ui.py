@@ -12,7 +12,7 @@ from pathlib import Path
 
 WIDTH = 40   # where the outcome starts
 _open = False  # a label waits for its outcome
-_log = None    # the log of `faultgrade run`, while it runs
+_log = None    # the log of `faultgrade rtl`, while it runs
 _details = ""  # what the step on screen printed, for the log after its line
 
 

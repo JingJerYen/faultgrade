@@ -297,7 +297,7 @@ def _toml(files: list[str], flist: str | None, defines: list[str], tb_file: str,
         "",
         "[campaign]",
         "# The testbench reads no program. One that does gets it as +program=; list",
-        "# the programs `faultgrade run` takes when it is given none:",
+        "# the programs `faultgrade rtl` takes when it is given none:",
         '# programs = ["build/selftest.hex"]',
     ]
     return "\n".join(lines) + "\n"
@@ -382,7 +382,7 @@ def main(args) -> int:
                            f"{_rel(tb_path, Path.cwd())}:\n{e}") from None
     print("Checked: the testbench elaborates with the design")
     print()
-    print("Next: faultgrade run   tries the whole flow; then write the self-test in "
+    print("Next: faultgrade rtl   tries the whole flow; then write the self-test in "
           f"{_rel(tb_path, Path.cwd())}")
     return 0
 

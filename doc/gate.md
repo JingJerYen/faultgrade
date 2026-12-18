@@ -18,7 +18,7 @@ figure of one can be set against the same figure of the other.
 | workbook | `faultgrade gate fmeda` | a spreadsheet for a failure-mode analysis, see [fmeda.md](fmeda.md) | `fmeda/` |
 
 `netlist` and `faults` need Yosys with the slang frontend and the solver, as
-`faultgrade waive` does. `faultgrade gate <program>` does all of it,
+`faultgrade rtl waive` does. `faultgrade gate <program>` does all of it,
 each step only if it has to, as in the RTL flow
 ([flow.md](flow.md#all-steps-at-once)); the RTL golden simulator it checks
 the netlist against is built first. `faultgrade/gate` is the code.
@@ -91,7 +91,7 @@ program, a difference between a faulty run and the fault-free one is the
 fault's doing.
 
 The check needs the RTL flow's fault-free simulator, which
-`faultgrade build --golden` builds. Without it the campaign runs, and says that
+`faultgrade rtl build --golden` builds. Without it the campaign runs, and says that
 the check was skipped.
 
 ## The fault list

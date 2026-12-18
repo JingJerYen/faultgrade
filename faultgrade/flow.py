@@ -1,7 +1,7 @@
 # Copyright faultgrade contributors.
 # Licensed under the Apache License, Version 2.0, see LICENSE for details.
 # SPDX-License-Identifier: Apache-2.0
-"""`faultgrade run`: every step of a flow in order, each only if its result is
+"""`faultgrade rtl`: every step of a flow in order, each only if its result is
 not current. What the steps print goes to faultgrade.log in the build
 directory; the screen gets a line per step.
 
@@ -33,7 +33,7 @@ from .config import Config, find_solver, yosys
 # The single steps, with what they leave behind for the ones after.
 
 def list_faults(cfg: Config) -> list[dict]:
-    """`faultgrade faults`: list the signals and cut them into groups."""
+    """`faultgrade rtl faults`: list the signals and cut them into groups."""
     from . import enumerate as enum
     from . import partition
     inputs = stamps.faults(cfg)
@@ -60,7 +60,7 @@ def list_faults(cfg: Config) -> list[dict]:
 
 
 def waive_faults(cfg: Config) -> int:
-    """`faultgrade waive`: the analysis of faults without effect."""
+    """`faultgrade rtl waive`: the analysis of faults without effect."""
     from . import waive
     inputs = stamps.waive(cfg)
     rc = waive.run(cfg)
@@ -85,15 +85,15 @@ def warn_stale(cfg: Config, before: str, gate: Config | None = None) -> None:
         if "faults" not in later and before != "faults" and \
                 _stale(cfg, "faults", stamps.faults(cfg)):
             ui.warn("the fault list is not current: made from other sources or settings; "
-                    "`faultgrade faults` makes it again, or `faultgrade run` does every step that is needed")
+                    "`faultgrade rtl faults` makes it again, or `faultgrade rtl` does every step that is needed")
         if before in ("campaign", "report") and (cfg.faults_dir / "waive.csv").exists() and \
                 _stale(cfg, "waive", stamps.waive(cfg)):
             ui.warn("the waive list is not current: made from another fault list; "
-                    "`faultgrade waive` makes it again")
+                    "`faultgrade rtl waive` makes it again")
         if before == "campaign" and (cfg.sim_dir / GOLDEN).exists():
             from .build import stale
             if old := stale(cfg):
-                ui.warn(f"{len(old)} simulators are older than their sources; `faultgrade build` "
+                ui.warn(f"{len(old)} simulators are older than their sources; `faultgrade rtl build` "
                         f"builds them again")
         return
     from .gate import netlist_dir, sites
@@ -125,7 +125,7 @@ def warn_old_results(cfg: Config, name: str) -> None:
                 "there are now; the campaign has to run again to be current")
 
 
-# faultgrade run
+# faultgrade rtl
 
 def _command_line() -> str:
     """The command as it was given, and when: the first line of the log."""
@@ -276,7 +276,7 @@ def _run_rtl(cfg: Config, programs: list[tuple[Path, str]], jobs: int, fresh: bo
         rc = _campaign_and_coverage(cfg, program, name, jobs, fresh, 4 + 2 * i, log)
         if rc:
             return rc
-    _footer("faultgrade report", programs, listed, log)
+    _footer("faultgrade rtl report", programs, listed, log)
     return 0
 
 
@@ -512,10 +512,10 @@ def status(rtl: Config, gate: Config) -> int:
     from .campaign import NO_PROGRAM
     program = "" if rtl.programs or [n for n, _ in campaigns] == [NO_PROGRAM] else " <program>"
     if todo["rtl"]:
-        print(f"Next: faultgrade run{program}")
+        print(f"Next: faultgrade rtl{program}")
     elif todo["gate"]:
         print(f"Next: faultgrade gate{program}")
     else:
-        print("Next: faultgrade report" + program
+        print("Next: faultgrade rtl report" + program
               + (", faultgrade gate report" if gate.build.exists() else ""))
     return 0

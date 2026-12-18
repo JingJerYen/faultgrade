@@ -6,7 +6,7 @@
 A step that finishes writes a digest of its inputs, the contents of the files
 it read and the fields of the configuration it used, to stamps/<step> in the
 build directory. The result is current while the same digest comes out of the
-inputs as they are now. `faultgrade run` does again what is not current; a
+inputs as they are now. `faultgrade rtl` does again what is not current; a
 single step only says so.
 
 The simulators are not stamped here: the build asks Verilator which files a

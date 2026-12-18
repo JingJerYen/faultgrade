@@ -101,7 +101,7 @@ def overview():
     f = Fig(880, 320, "faultgrade: the RTL flow and the gate-level flow")
     c = [20 + i * 144 for i in range(6)]
     w, h = 120, 56
-    f.text(164, 34, "RTL flow, faultgrade run: a fault is one bit of a signal", "cap",
+    f.text(164, 34, "RTL flow, faultgrade rtl: a fault is one bit of a signal", "cap",
            fill="#5E5E5E")
     y1 = 48
     f.box(c[0], y1, w, h, "Your project", "RTL, testbench", GRAY)
@@ -248,7 +248,7 @@ def campaign():
         f.arrow((x + w / 2, y), (x + w / 2, y + 32))
     f.arrow((x + w / 2, 366), (x + w / 2, 398))
     f.box(x, 400, w, h, "results.db", "a stopped campaign goes on from here", GRAY)
-    f.box(nx, 400, nw, h, "faultgrade report", "coverage by unit", TEAL)
+    f.box(nx, 400, nw, h, "faultgrade rtl report", "coverage by unit", TEAL)
     f.arrow((x + w, 428), (nx - 2, 428))
     f.save("campaign.svg")
 

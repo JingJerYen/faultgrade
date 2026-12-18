@@ -46,7 +46,7 @@ text{font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif}
 <text class="th" x="210.0" y="419.0" text-anchor="middle" dominant-baseline="central" fill="#2C2C2C">results.db</text>
 <text class="ts" x="210.0" y="439.0" text-anchor="middle" dominant-baseline="central" fill="#5E5E5E">a stopped campaign goes on from here</text>
 <rect x="390" y="400" width="260" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
-<text class="th" x="520.0" y="419.0" text-anchor="middle" dominant-baseline="central" fill="#085041">faultgrade report</text>
+<text class="th" x="520.0" y="419.0" text-anchor="middle" dominant-baseline="central" fill="#085041">faultgrade rtl report</text>
 <text class="ts" x="520.0" y="439.0" text-anchor="middle" dominant-baseline="central" fill="#0F6E56">coverage by unit</text>
 <path d="M360 428 L388 428" fill="none" stroke="#5E5E5E" stroke-width="1.2" marker-end="url(#a)"/>
 </svg>
