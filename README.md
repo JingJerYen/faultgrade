@@ -73,7 +73,7 @@ make -C example gate YOSYS=<path>     # 6,478 faults
 writes both for a design:
 
 ```sh
-faultgrade init --top <module> <files of the design>   # or -f <file list>
+faultgrade init --top <module of the design> <its files>   # or -f <file list>
 faultgrade rtl
 ```
 
@@ -110,11 +110,12 @@ in itself needs no program: then `faultgrade rtl` alone runs the campaign
 the command to go on with.
 
 `rtl` and `gate` do a step only if its result is not current: run again after
-a change, they do what the change makes necessary and no more. It can be interrupted;
-the same command continues. `faultgrade.log` in the build directory has what
-was on the screen, and under each step what it printed besides. A campaign is named after the program's file, `selftest`
-for `build/selftest.hex`; `--name` gives it another name, and then
-`report` wants that name too.
+a change, they do what the change makes necessary and no more. They can be
+interrupted; the same command continues. `faultgrade.log` in the build
+directory has what was on the screen, and under each step what it printed
+besides. A campaign is named after the program's file, `selftest` for
+`build/selftest.hex`; `--name` gives it another name, and then `report` wants
+that name too.
 
 The steps are commands of their own as well:
 

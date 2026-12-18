@@ -96,10 +96,10 @@ How a run is classified is in [report.md](report.md#the-outcomes).
 `faultgrade rtl <program>` goes through the steps in order and prints a line
 for each. `faultgrade.log` in the build directory has the same lines, the
 command and when it was given, and under the line of a step what it printed
-besides, such as the fault list by unit. Without a program it takes those listed as `programs` in
-`[campaign]` of the configuration, and has a campaign and a coverage step for
-each. If the configuration lists none, the testbench is run without a program,
-in a campaign called `selftest`.
+besides, such as the fault list by unit. Without a program it takes those
+listed as `programs` in `[campaign]` of the configuration, and has a campaign
+and a coverage step for each. If the configuration lists none, the testbench is
+run without a program, in a campaign called `selftest`.
 
 ```
 1. Fault list .......................... 880 faults, 4 groups; up to date
@@ -114,14 +114,14 @@ in a campaign called `selftest`.
 
 A step is done again only if its result is not current. The fault list and the
 analysis keep, in `stamps/`, a digest of what they were made from: the source
-files and those in the directories of included files, the macros, the fields
-of the configuration they use. Which tools are used is left out, since that
-depends on the environment: after changing to another Yosys, run
-`faultgrade rtl waive` and `faultgrade gate netlist` again by hand. A simulator is current when nothing Verilator
-read for it is newer than it and its command line is the same. A campaign
-continues unless its results were got with something else, as above. A fault list made again from changed sources
-that comes out the same leaves the files as they were, so no simulator is
-built again for it.
+files and those in the directories of included files, the macros, the fields of
+the configuration they use. Which tools are used is left out, since that
+depends on the environment: after changing to another Yosys, run `faultgrade
+rtl waive` and `faultgrade gate netlist` again by hand. A simulator is current
+when nothing Verilator read for it is newer than it and its command line is the
+same. A campaign continues unless its results were got with something else, as
+above. A fault list made again from changed sources that comes out the same
+leaves the files as they were, so no simulator is built again for it.
 
 `faultgrade status` makes the same checks and changes nothing: it shows for
 each step of both flows whether it is current, for each campaign how many

@@ -90,9 +90,9 @@ of equivalence, but it is the equivalence the campaign depends on: on this
 program, a difference between a faulty run and the fault-free one is the
 fault's doing.
 
-The check needs the RTL flow's fault-free simulator, which
-`faultgrade rtl build --golden` builds. Without it the campaign runs, and says that
-the check was skipped.
+The check needs the RTL flow's fault-free simulator, which `faultgrade rtl
+build --golden` builds. Without it the campaign runs, and says that the check
+was skipped.
 
 ## The fault list
 
