@@ -25,7 +25,7 @@ def _campaign_options(p):
 
 
 def _name_options(p):
-    """Which campaign: the program it ran, or its name, as `run` has them."""
+    """Which campaign: the program it ran, or its name, as the flow has them."""
     p.add_argument("program", type=Path, nargs="?",
                    help="the program the campaign ran, whose file name is the campaign's; "
                         "default: the programs of [campaign] in the configuration, or "

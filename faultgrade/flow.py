@@ -403,7 +403,7 @@ def _stamped(cfg: Config, step: str, inputs: str, output: Path) -> tuple[str, bo
     if stamps.current(cfg, step, inputs):
         return "current", False
     if not (cfg.build / "stamps" / step).exists():
-        return "made, with no record of its inputs; run makes it again", True
+        return "made, with no record of its inputs, so made again", True
     return "NOT CURRENT: made from other inputs", True
 
 
@@ -450,7 +450,7 @@ def _campaign_state(cfg: Config, name: str, program: Path | None) -> tuple[str, 
     if why:
         return f"NOT CURRENT: {'; '.join(why)}", True
     if have < total:
-        return f"{have} of {total} faults have a result; run continues", True
+        return f"{have} of {total} faults have a result; the rest are to come", True
     return f"complete: {total} faults", False
 
 
