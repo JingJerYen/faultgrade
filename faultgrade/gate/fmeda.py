@@ -162,7 +162,7 @@ def _sources(cfg: Config, con, name: str, rows: list[dict]) -> list[tuple[str, o
         ("Netlist, synthesised by", _yosys(cfg)),
         ("Cell library", "none: the generic gates of Yosys, at most three inputs each, mapped "
                          "module by module. There are no areas; a share is a share of cells."),
-        ("Fault model", "stuck-at-0 and stuck-at-1 on every pin of every cell, one fault at a "
+        ("Fault model", "SA0 and SA1 (stuck at 0, at 1) on every pin of every cell, one fault at a "
                         "time, permanent from the moment the testbench lets it in"),
         ("Faults", sum(r["faults"] for r in rows)),
         ("Faults without a result", sum(r["no_result"] for r in rows)),

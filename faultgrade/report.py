@@ -260,7 +260,7 @@ def report(cfg: Config, name: str, csv_out: Path | None,
             print(f"ERROR: {len(wrong)} waived faults had an effect in simulation. "
                   f"The analysis is wrong about them:")
             for signal, bit, sa, reason, outcome in wrong[:20]:
-                print(f"  {signal}[{bit}] stuck-at-{sa}: waived as {reason}, was {outcome}")
+                print(f"  {signal}[{bit}] SA{sa}: waived as {reason}, was {outcome}")
             if len(wrong) > 20:
                 print(f"  ... and {len(wrong) - 20} more")
         else:
@@ -279,7 +279,7 @@ def report(cfg: Config, name: str, csv_out: Path | None,
         # A signal of one bit is named without its index.
         wide = {s for (s,) in con.execute(
             "SELECT signal FROM fault GROUP BY signal HAVING MAX(bit) > 0")}
-        names = [f"{s}{f'[{b}]' if s in wide else ''} stuck-at-{sa}"
+        names = [f"{s}{f'[{b}]' if s in wide else ''} SA{sa}"
                  for s, b, sa, _, _ in observed[:_OBSERVED_SHOWN]]
         w = max(len(n) for n in names)
         for n, (_, _, _, unit, cycle) in zip(names, observed):

@@ -320,7 +320,7 @@ report exit with a failure.
 
 ```
 Missed and observed: these reached the outputs of the design undetected
-  u_core.u_top.instr_addr_o[0] stuck-at-1   top         from cycle 75
+  u_core.u_top.instr_addr_o[0] SA1  top         from cycle 75
   ...
   ... and 284 more: `faultgrade rtl report --csv faults.csv` lists every fault
 ```

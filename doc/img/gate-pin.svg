@@ -29,5 +29,5 @@ text{font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif}
 <path d="M415 180 L415 134" fill="none" stroke="#5E5E5E" stroke-width="1.2" marker-end="url(#a)"/>
 <text class="ts" x="275" y="194" text-anchor="middle" dominant-baseline="central" fill="#2C2C2C">sa1[i], normally 0</text>
 <text class="ts" x="415" y="194" text-anchor="middle" dominant-baseline="central" fill="#2C2C2C">sa0_n[i], normally 1</text>
-<text class="cap" x="340" y="228" text-anchor="middle" dominant-baseline="central" fill="#2C2C2C">Force sa1[i] to 1: stuck at 1. Force sa0_n[i] to 0: stuck at 0.</text>
+<text class="cap" x="340" y="228" text-anchor="middle" dominant-baseline="central" fill="#2C2C2C">Force sa1[i] to 1: SA1. Force sa0_n[i] to 0: SA0.</text>
 </svg>

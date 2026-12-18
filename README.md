@@ -7,8 +7,8 @@ in simulation, one at a time, and the outcome recorded; the report says what
 share was noticed, by which mechanism, and which part of the design the rest
 is in. There are two fault lists, each with a flow of its own:
 
-- **RTL**: every bit of every signal of the design, stuck at 0 and at 1. Fast,
-  and close to the source.
+- **RTL**: every bit of every signal of the design, stuck at 0 and at 1 (SA0,
+  SA1). Fast, and close to the source.
 - **Gates**: every pin of every cell of a netlist that Yosys makes of the
   design. Closer to the hardware, with coverage for each block, and from there
   a workbook to support a failure-mode analysis (FMEDA) after ISO 26262-5.

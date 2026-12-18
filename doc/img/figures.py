@@ -268,7 +268,7 @@ def gate_pin():
     f.arrow((415, 180), (415, 134))
     f.text(275, 194, "sa1[i], normally 0", "ts", "middle")
     f.text(415, 194, "sa0_n[i], normally 1", "ts", "middle")
-    f.text(340, 228, "Force sa1[i] to 1: stuck at 1. Force sa0_n[i] to 0: stuck at 0.", "cap",
+    f.text(340, 228, "Force sa1[i] to 1: SA1. Force sa0_n[i] to 0: SA0.", "cap",
            "middle")
     f.save("gate-pin.svg")
 
