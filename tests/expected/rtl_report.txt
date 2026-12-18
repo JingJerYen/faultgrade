@@ -1,0 +1,26 @@
+Campaign selftest: 219 cycles fault-free
+
+Coverage 94.89 %: 835 of 880 faults detected
+
+unit          faults  detected       %  missed  observed
+--------------------------------------------------------
+alu              138       135   97.83       3         0
+multiplier       212       208   98.11       4         0
+registers        128       128  100.00       0         0
+control          402       364   90.55      38         4
+--------------------------------------------------------
+total            880       835   94.89      45         4
+
+Detected by:  signature 807, hang 28
+Monitor:      detects the same 835 faults
+Tests:        1: 507   2: 81   3: 247
+Waived:       none; `faultgrade rtl waive` finds the faults without effect
+
+Missed and observed: these reached the outputs of the design undetected
+  u_dut.cmd_valid_i SA1         control     from cycle 6
+  u_dut.res_valid_o SA1         control     from cycle 5
+  u_dut.u_calc.cmd_valid_i SA1  control     from cycle 6
+  u_dut.u_calc.res_valid_o SA1  control     from cycle 5
+
+missed: not detected. observed: of those, the ones that made the design's outputs
+differ from the fault-free run.

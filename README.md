@@ -157,6 +157,20 @@ A step run on its own says when one it rests on is not current. `--group` and
 - [doc/forceable.md](doc/forceable.md): how Verilator forces a signal, and why
   a fault reaches the readers of its signal and nothing else
 
+## Tests
+
+```sh
+pip install pytest
+python3 -m pytest                 # all of them, half a minute
+python3 -m pytest -m "not sim"    # without Verilator, a few seconds
+```
+
+The tests marked `sim` run the RTL flow on the example, without Yosys, and
+compare the report and the outcome of every fault with
+[tests/expected](tests/expected). A change that is meant to change them writes
+them again with `FG_UPDATE_EXPECTED=1 python3 -m pytest tests/test_flow.py`;
+the difference goes into the same commit.
+
 ## License
 
 Apache License 2.0, see [LICENSE](LICENSE).
