@@ -53,6 +53,16 @@ def _programs(cfg, args) -> tuple[list[tuple[Path | None, str]], bool]:
     return [(p, p.stem) for p in cfg.programs], True
 
 
+def _run_options(p):
+    p.add_argument("program", type=Path, nargs="?", help=_PROGRAM_HELP)
+    p.add_argument("--name", help="name of the campaign (default: file name)")
+    p.add_argument("-j", "--jobs", type=int, default=0, help="simulations run at once")
+    p.add_argument("--fresh", action="store_true", help="discard earlier results of this name")
+
+
+_GATE_STEPS = ("netlist", "faults", "build", "campaign", "report", "fmeda")
+
+
 def _build_options(p):
     p.add_argument("-j", "--jobs", type=int, default=0, help="simulators built at once")
     p.add_argument("--golden", action="store_true", help="only the one without faults")
@@ -69,6 +79,8 @@ class _Parser(argparse.ArgumentParser):
         m = re.search(r"invalid choice: '([^']*)'", message)
         if m and self.prog == "faultgrade":
             self.exit(2, f"faultgrade: there is no command '{m[1]}'\n\n{_OVERVIEW}\n")
+        if "unrecognized arguments: --gate" in message:
+            self.exit(2, "faultgrade: the gate-level flow is `faultgrade gate [program]`\n")
         if m and self.prog.endswith(" gate"):
             self.exit(2, f"faultgrade gate: there is no step '{m[1]}'\n\n{_steps(self)}\n")
         super().error(message)
@@ -83,12 +95,7 @@ def _parser():
                     help="a macro for the sources, besides those of the configuration")
     sub = ap.add_subparsers(dest="cmd", metavar="command")
 
-    p = sub.add_parser("run", help="every step of the flow, each only if needed")
-    p.add_argument("program", type=Path, nargs="?", help=_PROGRAM_HELP)
-    p.add_argument("--gate", action="store_true", help="the gate-level flow, not the RTL one")
-    p.add_argument("--name", help="name of the campaign (default: file name)")
-    p.add_argument("-j", "--jobs", type=int, default=0, help="simulations run at once")
-    p.add_argument("--fresh", action="store_true", help="discard earlier results of this name")
+    _run_options(sub.add_parser("run", help="every step of the RTL flow, each only if needed"))
 
     sub.add_parser("status", help="how far each flow has got, and what to do next")
 
@@ -113,8 +120,12 @@ def _parser():
     p.add_argument("--csv", type=Path, help="also write one row per fault here")
 
     # The gate-level flow: the same steps, on a netlist of the design.
-    p = sub.add_parser("gate", help="the steps of the gate-level flow; `gate -h` lists them")
+    p = sub.add_parser("gate", usage="faultgrade gate [program] [--name NAME] [-j JOBS] [--fresh]"
+                       "\n       faultgrade gate {netlist,faults,build,campaign,report,fmeda} ...",
+                       help="every step of the gate-level flow, or one of them")
     gate = p.add_subparsers(dest="gate_cmd", metavar="{netlist,faults,build,campaign,report,fmeda}")
+    # `faultgrade gate [program]`: main() puts the word in when no step is named.
+    _run_options(gate.add_parser("run"))
     gate.add_parser("netlist", help="synthesise the design to a gate netlist (needs Yosys)")
     gate.add_parser("faults", help="list every pin of every cell and cut the list into groups")
     _build_options(gate.add_parser("build", help="build the golden simulator and one per group"))
@@ -138,10 +149,12 @@ def _main(args) -> int:
 
     if args.cmd == "run":
         programs, listed = _programs(cfg, args)
-        if args.gate:
-            from .gate import gate_config
-            return flow.run_gate(cfg, gate_config(cfg), programs, args.jobs, args.fresh, listed)
         return flow.run_rtl(cfg, programs, args.jobs, args.fresh, listed)
+
+    if args.cmd == "gate" and args.gate_cmd == "run":
+        from .gate import gate_config
+        programs, listed = _programs(cfg, args)
+        return flow.run_gate(cfg, gate_config(cfg), programs, args.jobs, args.fresh, listed)
 
     if args.cmd == "status":
         from .gate import gate_config
@@ -189,7 +202,7 @@ faultgrade: stuck-at fault campaigns for self-tests, on the RTL and on a gate ne
 
   faultgrade init --top MODULE FILES...    write faultgrade.toml and a testbench to start from
   faultgrade run [program]                 every step of the RTL flow, and the coverage
-  faultgrade run --gate [program]          every step of the gate-level flow, and the FMEDA workbook
+  faultgrade gate [program]                every step of the gate-level flow, and the FMEDA workbook
   faultgrade status                        how far each flow has got, and what to do next
   faultgrade report [program]              the coverage of a campaign
   faultgrade gate report [program]         the same for the gate-level flow
@@ -205,21 +218,41 @@ faultgrade COMMAND -h gives the options of a command."""
 def _steps(gate) -> str:
     """The steps of `faultgrade gate`, one line each, from their help."""
     group = gate._subparsers._group_actions[0]
-    lines = ["The steps of the gate-level flow, in order; `faultgrade run --gate` does them all.",
+    lines = ["The steps of the gate-level flow, in order; `faultgrade gate [program]` does them "
+             "all.",
              ""]
     lines += [f"  faultgrade gate {a.dest:<10} {a.help}" for a in group._choices_actions]
     lines += ["", "faultgrade gate STEP -h gives the options of a step."]
     return "\n".join(lines)
 
 
+def _gate_flow(argv: list[str]) -> list[str]:
+    """`faultgrade gate [program] ...` is the whole gate-level flow: `run` is put
+    in after gate when no step is named. A word that is no step and no file,
+    such as a step mistyped, is left for the parser to say so."""
+    i = 0
+    while i < len(argv) and argv[i].startswith("-"):
+        i += 2 if argv[i] in ("-c", "--config", "--build-dir", "-D") else 1
+    if i >= len(argv) or argv[i] != "gate":
+        return argv
+    rest = argv[i + 1:]
+    if any(t in _GATE_STEPS or t in ("run", "-h", "--help") for t in rest):
+        return argv
+    words, skip = [], False
+    for t in rest:
+        if not skip and not t.startswith("-"):
+            words.append(t)
+        skip = t in ("-j", "--jobs", "--name")
+    if words and not Path(words[0]).exists() and not set("/.") & set(words[0]):
+        return argv
+    return argv[:i + 1] + ["run"] + rest
+
+
 def main(argv=None) -> int:
     ap = _parser()
-    args = ap.parse_args(argv)
+    args = ap.parse_args(_gate_flow(list(sys.argv[1:] if argv is None else argv)))
     if args.cmd is None:
         print(_OVERVIEW)
-        return 0
-    if args.cmd == "gate" and args.gate_cmd is None:
-        print(_steps(ap._subparsers._group_actions[0].choices["gate"]))
         return 0
     if args.cmd == "tools":
         from . import tools

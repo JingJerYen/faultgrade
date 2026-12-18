@@ -872,7 +872,7 @@ def _write_book(path: Path, parts: list[dict], rows: list[dict],
 
 
 def run(cfg: Config, name: str, out: Path | None = None) -> int:
-    con = db.connect(campaign_db(cfg, name, "faultgrade run --gate"))
+    con = db.connect(campaign_db(cfg, name, "faultgrade gate"))
     # As in the report: the analysis may have been run again since.
     db.load_waive(con, waive.read(cfg.faults_dir / "waive.csv"))
     wrong = con.execute("SELECT COUNT(*) FROM waive w JOIN result r ON r.fault_id = w.fault_id "

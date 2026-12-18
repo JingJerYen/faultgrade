@@ -35,7 +35,7 @@ text{font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif}
 <text class="ts" x="224.0" y="175.0" text-anchor="middle" dominant-baseline="central" fill="#5E5E5E">optional, Yosys</text>
 <path d="M224.0 104 L224.0 134" fill="none" stroke="#5E5E5E" stroke-width="1.2" marker-end="url(#a)"/>
 <path d="M284 164.0 L656.0 164.0 L656.0 106" fill="none" stroke="#5E5E5E" stroke-width="1.2" stroke-dasharray="5 4" marker-end="url(#a)"/>
-<text class="cap" x="164" y="222" text-anchor="start" dominant-baseline="central" fill="#5E5E5E">Gate flow, faultgrade run --gate: a fault is one pin of a cell</text>
+<text class="cap" x="164" y="222" text-anchor="start" dominant-baseline="central" fill="#5E5E5E">Gate flow, faultgrade gate: a fault is one pin of a cell</text>
 <rect x="20" y="236" width="120" height="56" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="1"/>
 <text class="th" x="80.0" y="255.0" text-anchor="middle" dominant-baseline="central" fill="#3C3489">gate netlist</text>
 <text class="ts" x="80.0" y="275.0" text-anchor="middle" dominant-baseline="central" fill="#534AB7">Yosys synthesis</text>

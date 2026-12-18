@@ -96,7 +96,7 @@ def read_manifest(cfg: Config) -> list[dict]:
     if not path.exists():
         gate = "gate " if cfg.faults_dir.parent.name == "gate" else ""
         raise RuntimeError(f"there is no fault list yet; `faultgrade {gate}faults` makes it, "
-                           f"or `faultgrade run{' --gate' if gate else ''}` every step")
+                           f"or `faultgrade {'gate' if gate else 'run'}` every step")
     with open(path) as f:
         return json.load(f)["chunks"]
 

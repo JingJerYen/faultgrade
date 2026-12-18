@@ -96,7 +96,7 @@ In the directory of the project's `faultgrade.toml`:
 
 ```sh
 faultgrade run <program>              # every step of the RTL flow, and the coverage
-faultgrade run --gate <program>       # every step of the gate-level flow, and the FMEDA workbook
+faultgrade gate <program>             # every step of the gate-level flow, and the FMEDA workbook
 faultgrade report <program>           # the full report; gate report for the gate-level one
 ```
 

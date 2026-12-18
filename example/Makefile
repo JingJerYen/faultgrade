@@ -20,7 +20,7 @@ rtl: $(PROGRAM)
 	$(FG) run
 
 gate: $(PROGRAM)
-	$(FG) run --gate
+	$(FG) gate
 
 fmeda:
 	$(FG) gate fmeda $(PROGRAM)

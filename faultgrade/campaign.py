@@ -90,15 +90,17 @@ def campaign_dir(cfg: Config, name: str) -> Path:
     return cfg.build / "campaign" / name
 
 
-def campaign_db(cfg: Config, name: str, run_command: str = "faultgrade run") -> Path:
+def campaign_db(cfg: Config, name: str, run_command: str | None = None) -> Path:
     """The results of the campaign `name`. If there are none, the error names
     the campaigns there are: a common slip is a path where the name belongs."""
     path = campaign_dir(cfg, name) / "results.db"
     if path.exists():
         return path
+    run_command = run_command or ("faultgrade gate" if cfg.build.name == "gate"
+                                  else "faultgrade run")
     there = sorted(p.parent.name for p in (cfg.build / "campaign").glob("*/results.db"))
     found = (f"there is: {', '.join(there)}" if there
-             else f"there is none yet; `{run_command} <program>` makes one")
+             else f"there is none yet; `{run_command} [program]` makes one")
     raise RuntimeError(f"no campaign '{name}' in {ui.shown(cfg.build / 'campaign')}; {found}")
 
 
@@ -277,7 +279,7 @@ def run(cfg: Config, program: Path | None, name: str, jobs: int, only_chunks: li
     ui.begin(label(1, "Golden run"), indent)
     try:
         if number:
-            usage = "faultgrade run" + (" --gate" if command.endswith("gate") else "")
+            usage = "faultgrade gate" if command.endswith("gate") else "faultgrade run"
         else:
             usage = f"{command} campaign"
         need_program(cfg, program, f"{usage} [program]")

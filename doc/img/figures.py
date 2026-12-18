@@ -116,7 +116,7 @@ def overview():
     f.arrow((c[1] + w / 2, y1 + h), (c[1] + w / 2, y2 - 2))
     f.arrow((c[1] + w, y2 + h / 2), (c[4] + w / 2, y2 + h / 2), (c[4] + w / 2, y1 + h + 2),
             dash=True)
-    f.text(164, 222, "Gate flow, faultgrade run --gate: a fault is one pin of a cell", "cap",
+    f.text(164, 222, "Gate flow, faultgrade gate: a fault is one pin of a cell", "cap",
            fill="#5E5E5E")
     y3 = 236
     f.box(c[0], y3, w, h, "gate netlist", "Yosys synthesis")

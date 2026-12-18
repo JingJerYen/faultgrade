@@ -5,7 +5,7 @@
 not current. What the steps print goes to faultgrade.log in the build
 directory; the screen gets a line per step.
 
-    RTL                          gate (--gate)
+    RTL (run)                    gate
     1. Fault list                1. RTL golden simulator, to check the netlist
     2. Waive analysis (Yosys)    2. Netlist (Yosys)
     3. Simulators                3. Fault list
@@ -329,7 +329,7 @@ def _run_gate(rtl: Config, cfg: Config, programs: list[tuple[Path, str]], jobs: 
     ui.begin("5. Netlist against the RTL")
     from .campaign import need_program
     for program, _ in programs:
-        need_program(rtl, program, "faultgrade run --gate [program]")
+        need_program(rtl, program, "faultgrade gate [program]")
         with ui.details():
             same = check.against_rtl(rtl, cfg, program)
         if not same:
@@ -514,7 +514,7 @@ def status(rtl: Config, gate: Config) -> int:
     if todo["rtl"]:
         print(f"Next: faultgrade run{program}")
     elif todo["gate"]:
-        print(f"Next: faultgrade run --gate{program}")
+        print(f"Next: faultgrade gate{program}")
     else:
         print("Next: faultgrade report" + program
               + (", faultgrade gate report" if gate.build.exists() else ""))

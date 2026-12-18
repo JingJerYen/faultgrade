@@ -286,7 +286,7 @@ def report(cfg: Config, name: str, csv_out: Path | None,
             print(f"  {n:<{w}}  {unit:<{width}}from cycle {cycle}")
         if len(observed) > _OBSERVED_SHOWN:
             print(f"  ... and {len(observed) - _OBSERVED_SHOWN} more: "
-                  f"`{'faultgrade gate report' if '--gate' in run_command else 'faultgrade report'} "
+                  f"`{'faultgrade gate report' if run_command == 'faultgrade gate' else 'faultgrade report'} "
                   f"--csv faults.csv` lists every fault")
     print()
     print("missed: not detected. observed: of those, the ones that made the design's outputs")

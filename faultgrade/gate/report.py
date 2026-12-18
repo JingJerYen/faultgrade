@@ -85,7 +85,7 @@ def blocks(cfg: Config, con) -> list[dict]:
 
 
 def report(cfg: Config, name: str, csv_out: Path | None, blocks_out: Path | None) -> int:
-    rc = rtl_report.report(cfg, name, csv_out, "faultgrade run --gate")
+    rc = rtl_report.report(cfg, name, csv_out, "faultgrade gate")
     con = db.connect(campaign_db(cfg, name))
     rows = blocks(cfg, con)
     width = max(len(r["instance"]) for r in rows)
