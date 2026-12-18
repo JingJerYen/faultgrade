@@ -119,6 +119,11 @@ continues unless its results were got with something else, as above. A fault lis
 that comes out the same leaves the files as they were, so no simulator is
 built again for it.
 
+`faultgrade status` makes the same checks and changes nothing: it shows for
+each step of both flows whether it is current, for each campaign how many
+faults have a result and whether they are still current, and the command to
+go on with.
+
 Without Yosys the analysis is skipped, and a waive list that is not current is
 removed rather than used. Each step can still be run on its own; it then says
 when a step it rests on is not current, and goes on.

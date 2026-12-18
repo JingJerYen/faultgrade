@@ -75,6 +75,8 @@ def _parser():
     p.add_argument("-j", "--jobs", type=int, default=0, help="simulations run at once")
     p.add_argument("--fresh", action="store_true", help="discard earlier results of this name")
 
+    sub.add_parser("status", help="how far each flow has got, and what to do next")
+
     # The steps one by one.
     sub.add_parser("tools", help="show which tools would be used, and whether they will do")
     sub.add_parser("faults", help="list the fault sites and cut them into groups")
@@ -113,6 +115,10 @@ def _main(args) -> int:
             from .gate import gate_config
             return flow.run_gate(cfg, gate_config(cfg), programs, args.jobs, args.fresh, listed)
         return flow.run_rtl(cfg, programs, args.jobs, args.fresh, listed)
+
+    if args.cmd == "status":
+        from .gate import gate_config
+        return flow.status(cfg, gate_config(cfg))
 
     if args.cmd == "gate":
         from . import gate

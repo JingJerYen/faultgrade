@@ -373,3 +373,127 @@ def list_gate_faults(cfg: Config) -> list[dict]:
 
 def _which(program: Path, name: str) -> str:
     return ui.shown(program) if name == program.stem else f"--name {name}"
+
+
+# faultgrade status
+
+def _stamped(cfg: Config, step: str, inputs: str, output: Path) -> tuple[str, bool]:
+    """How a stamped step stands, and whether `run` would do it."""
+    if not output.exists():
+        return "not made", True
+    if stamps.current(cfg, step, inputs):
+        return "current", False
+    if not (cfg.build / "stamps" / step).exists():
+        return "made, with no record of its inputs; run makes it again", True
+    return "NOT CURRENT: made from other inputs", True
+
+
+def _sim_state(cfg: Config, golden: dict | None = None) -> tuple[str, bool]:
+    from . import build
+    if not (cfg.sim_dir / GOLDEN).exists():
+        return "not built", True
+    try:
+        old = build.stale(cfg, golden)
+    except FileNotFoundError:
+        return "not built", True
+    total = 1 + len(build.read_manifest(cfg))
+    if not old:
+        return f"current: 1 golden, {total - 1} fault simulators", False
+    return f"NOT CURRENT: {len(old)} of {total} older than their sources", True
+
+
+def _campaign_state(cfg: Config, name: str, program: Path | None) -> tuple[str, bool]:
+    import hashlib
+    from . import db
+    from .campaign import campaign_dir
+    path = campaign_dir(cfg, name) / "results.db"
+    if not path.exists():
+        return "not started", True
+    try:
+        con = db.connect(path)
+    except RuntimeError:
+        return "NOT CURRENT: made by another version of faultgrade", True
+    total = con.execute("SELECT COUNT(*) FROM fault").fetchone()[0]
+    have = con.execute("SELECT COUNT(*) FROM result").fetchone()[0]
+    row = con.execute("SELECT sha256, inputs FROM program").fetchone()
+    con.close()
+    why = []
+    if row and program and program.is_file() and \
+            hashlib.sha256(program.read_bytes()).hexdigest() != row[0]:
+        why.append("the program has changed")
+    now = stamps.simulators(cfg.sim_dir / GOLDEN)
+    if row and row[1] and now and row[1] != now:
+        why.append("the simulators were built from other sources")
+    if (cfg.faults_dir / "manifest.json").exists():
+        from .partition import read_manifest
+        if _faults_count(read_manifest(cfg)) != total:
+            why.append("the fault list has changed")
+    if why:
+        return f"NOT CURRENT: {'; '.join(why)}", True
+    if have < total:
+        return f"{have} of {total} faults have a result; run continues", True
+    return f"complete: {total} faults", False
+
+
+def _campaigns(cfg: Config) -> list[tuple[str, Path | None]]:
+    """The programs of the configuration, and every campaign there is."""
+    from .campaign import campaign_dir
+    found = [(p.stem, p) for p in cfg.programs]
+    there = sorted(p.parent.name for p in campaign_dir(cfg, "x").parent.glob("*/results.db"))
+    found += [(n, None) for n in there if n not in {n for n, _ in found}]
+    return found
+
+
+def status(rtl: Config, gate: Config) -> int:
+    """`faultgrade status`: how far each flow has got, and what to do next."""
+    from .gate import netlist_dir, sites
+    _header(rtl)
+    todo = {"rtl": False, "gate": False}
+
+    def show(flow: str, text: str, state: tuple[str, bool], indent: int = 0) -> None:
+        ui.step(text, state[0], indent)
+        todo[flow] |= state[1]
+
+    print("RTL flow")
+    show("rtl", "1. Fault list", _stamped(rtl, "faults", stamps.faults(rtl),
+                                          rtl.faults_dir / "manifest.json"))
+    waived = rtl.faults_dir / "waive.csv"
+    missing = _yosys_missing()
+    if waived.exists() or not missing:
+        show("rtl", "2. Waive analysis", _stamped(rtl, "waive", stamps.waive(rtl), waived))
+    else:
+        ui.step("2. Waive analysis", f"not made; optional: {missing}")
+    show("rtl", "3. Simulators", _sim_state(rtl))
+    campaigns = _campaigns(rtl)
+    if not campaigns:
+        ui.step("4. Campaign", "none; give run a program, or list them in [campaign]")
+        todo["rtl"] = True
+    for name, program in campaigns:
+        show("rtl", f"4. Campaign {name}", _campaign_state(rtl, name, program))
+
+    if gate.build.exists():
+        print()
+        print("Gate-level flow")
+        show("gate", "1. Netlist", _stamped(gate, "netlist", stamps.netlist(gate),
+                                           netlist_dir(gate) / "netlist.json"))
+        show("gate", "2. Fault list", _stamped(gate, "faults",
+                                               stamps.gate_faults(gate, netlist_dir(gate)),
+                                               gate.faults_dir / "manifest.json"))
+        golden = None
+        if (gate.faults_dir / "manifest.json").exists():
+            golden = sites.golden(gate)
+        show("gate", "3. Simulators", _sim_state(gate, golden) if golden
+             else ("not built", True))
+        for name, program in _campaigns(gate):
+            show("gate", f"4. Campaign {name}", _campaign_state(gate, name, program))
+
+    print()
+    program = "" if rtl.programs else " <program>"
+    if todo["rtl"]:
+        print(f"Next: faultgrade run{program}")
+    elif todo["gate"]:
+        print(f"Next: faultgrade run --gate{program}")
+    else:
+        print("Next: faultgrade report" + ("" if rtl.programs else " <program>")
+              + (", faultgrade gate report" if gate.build.exists() else ""))
+    return 0

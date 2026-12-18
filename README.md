@@ -86,6 +86,9 @@ With the programs listed as `programs` in `[campaign]` of the configuration,
 `faultgrade run` alone takes them all, one campaign each, and so does
 `faultgrade report`.
 
+`faultgrade status` shows how far each flow has got, what is not current, and
+the command to go on with.
+
 `run` does a step only if its result is not current: run again after a change,
 it does what the change makes necessary and no more. It can be interrupted;
 the same command continues. What the steps print goes to `faultgrade.log` in
