@@ -79,6 +79,16 @@ def _parser():
 
     sub.add_parser("status", help="how far each flow has got, and what to do next")
 
+    p = sub.add_parser("init", help="write a configuration and a testbench for a design")
+    p.add_argument("files", type=Path, nargs="*", help="the source files of the design")
+    p.add_argument("--top", required=True, help="the module of the design")
+    p.add_argument("-f", dest="flist", type=Path, help="a file list with the sources")
+    p.add_argument("--clock", help="the clock input (default: found by its name)")
+    p.add_argument("--reset", help="the reset input, or none (default: found by its name)")
+    p.add_argument("--reset-polarity", choices=("low", "high"),
+                   help="what the reset is active at (default: from its name)")
+    p.add_argument("--force", action="store_true", help="overwrite the files if they are there")
+
     # The steps one by one.
     sub.add_parser("tools", help="show which tools would be used, and whether they will do")
     sub.add_parser("faults", help="list the fault sites and cut them into groups")
@@ -108,6 +118,9 @@ def _parser():
 
 
 def _main(args) -> int:
+    if args.cmd == "init":
+        from . import init
+        return init.main(args)
     from . import config, flow
     cfg = config.load(args.config, args.build_dir, args.defines)
 

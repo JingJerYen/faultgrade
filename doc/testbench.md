@@ -13,7 +13,10 @@ cycle and reports how the self-test goes by calling the functions of
 `faultgrade_pkg`. The driver prints all of it as `FG` lines, which the campaign
 reads.
 
-[example/tb/tb.sv](../example/tb/tb.sv) is a complete one.
+[example/tb/tb.sv](../example/tb/tb.sv) is a complete one. `faultgrade init`
+writes one to start from, with everything below but the self-test: every
+input of the design driven with 0, every output in `obs_o`, a pass 100 cycles
+after reset.
 
 ## The ports
 

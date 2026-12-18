@@ -14,7 +14,9 @@ along is in [testbench.md](testbench.md), how to read the result in
 | report | `faultgrade report` | the tables | |
 
 `faultgrade run <program>` does them all, each only if it has to; see
-[All steps at once](#all-steps-at-once). `faultgrade/` is the code, one
+[All steps at once](#all-steps-at-once). `faultgrade init` writes the
+configuration and a testbench to start from; see the
+[README](../README.md#a-project-of-your-own). `faultgrade/` is the code, one
 module per step.
 
 This is the flow at RTL level: a fault site is a bit of a signal. The same

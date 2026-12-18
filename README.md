@@ -67,8 +67,26 @@ make -C example rtl                   # 880 faults
 make -C example gate YOSYS=<path>     # 6,478 faults
 ```
 
-It is also a start for a project of your own: `faultgrade.toml` and
-`tb/tb.sv` are all it takes.
+## A project of your own
+
+`faultgrade.toml` and a testbench are all it takes, and `faultgrade init`
+writes both for a design:
+
+```sh
+faultgrade init --top <module> <files of the design>   # or -f <file list>
+faultgrade run
+```
+
+The testbench it writes drives every input with 0, compares every output with
+the fault-free run, and passes 100 cycles after reset: the whole flow runs at
+once, with a coverage of about 0. The self-test is what then takes the place of
+that part; [doc/testbench.md](doc/testbench.md) says what a testbench needs,
+and [example/tb/tb.sv](example/tb/tb.sv) is a complete one.
+
+`init` finds the clock and the reset by their names (`--clock`, `--reset`
+otherwise; `--reset none` for a design without one), and makes a unit of each
+instance at the first level below the top that has more than one. A design
+with an interface or an inout port needs a module around it with plain ports.
 
 ## The steps
 
