@@ -222,9 +222,9 @@ def run_rtl(cfg: Config, programs: list[tuple[Path, str]], jobs: int, fresh: boo
     programs of the configuration, which `report` takes without being told.
     What it prints goes to faultgrade.log as well, with what each step printed
     besides under its line."""
-    _check_programs(programs)
     log = cfg.build / "faultgrade.log"
     with ui.logged_to(log, _command_line()):
+        _check_programs(programs)
         return _run_rtl(cfg, programs, jobs, fresh, listed, log)
 
 
@@ -283,9 +283,9 @@ def _run_rtl(cfg: Config, programs: list[tuple[Path, str]], jobs: int, fresh: bo
 def run_gate(rtl: Config, cfg: Config, programs: list[tuple[Path, str]], jobs: int,
              fresh: bool, listed: bool = False) -> int:
     """`cfg` is the gate configuration, `rtl` the one of the RTL flow."""
-    _check_programs(programs)
     log = cfg.build / "faultgrade.log"
     with ui.logged_to(log, _command_line()):
+        _check_programs(programs)
         return _run_gate(rtl, cfg, programs, jobs, fresh, listed, log)
 
 
