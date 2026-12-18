@@ -60,15 +60,28 @@ def _build_options(p):
                    "these groups (repeatable)")
 
 
+class _Parser(argparse.ArgumentParser):
+    """A command or step that is not there gets the list of those that are,
+    not argparse's one line."""
+
+    def error(self, message):
+        import re
+        m = re.search(r"invalid choice: '([^']*)'", message)
+        if m and self.prog == "faultgrade":
+            self.exit(2, f"faultgrade: there is no command '{m[1]}'\n\n{_OVERVIEW}\n")
+        if m and self.prog.endswith(" gate"):
+            self.exit(2, f"faultgrade gate: there is no step '{m[1]}'\n\n{_steps(self)}\n")
+        super().error(message)
+
+
 def _parser():
-    ap = argparse.ArgumentParser(prog="faultgrade", description=__doc__)
+    ap = _Parser(prog="faultgrade", description=__doc__)
     ap.add_argument("-c", "--config", type=Path, default=Path("faultgrade.toml"),
                     help="the project's configuration (default: faultgrade.toml)")
     ap.add_argument("--build-dir", type=Path, help="default: build, next to the configuration")
     ap.add_argument("-D", dest="defines", action="append", default=[], metavar="NAME[=VALUE]",
                     help="a macro for the sources, besides those of the configuration")
     sub = ap.add_subparsers(dest="cmd", metavar="command")
-    sub.required = True
 
     p = sub.add_parser("run", help="every step of the flow, each only if needed")
     p.add_argument("program", type=Path, nargs="?", help=_PROGRAM_HELP)
@@ -101,8 +114,7 @@ def _parser():
 
     # The gate-level flow: the same steps, on a netlist of the design.
     p = sub.add_parser("gate", help="the steps of the gate-level flow; `gate -h` lists them")
-    gate = p.add_subparsers(dest="gate_cmd", metavar="step")
-    gate.required = True
+    gate = p.add_subparsers(dest="gate_cmd", metavar="{netlist,faults,build,campaign,report,fmeda}")
     gate.add_parser("netlist", help="synthesise the design to a gate netlist (needs Yosys)")
     gate.add_parser("faults", help="list every pin of every cell and cut the list into groups")
     _build_options(gate.add_parser("build", help="build the golden simulator and one per group"))
@@ -172,9 +184,43 @@ def _main(args) -> int:
     return rc
 
 
+_OVERVIEW = """\
+faultgrade: stuck-at fault campaigns for self-tests, on the RTL and on a gate netlist
+
+  faultgrade init --top MODULE FILES...    write faultgrade.toml and a testbench to start from
+  faultgrade run [program]                 every step of the RTL flow, and the coverage
+  faultgrade run --gate [program]          every step of the gate-level flow, and the FMEDA workbook
+  faultgrade status                        how far each flow has got, and what to do next
+  faultgrade report [program]              the coverage of a campaign
+  faultgrade gate report [program]         the same for the gate-level flow
+  faultgrade tools                         which tools are there, and whether they will do
+
+One step at a time:
+  faultgrade faults | waive | build | campaign
+  faultgrade gate netlist | faults | build | campaign | fmeda
+
+faultgrade COMMAND -h gives the options of a command."""
+
+
+def _steps(gate) -> str:
+    """The steps of `faultgrade gate`, one line each, from their help."""
+    group = gate._subparsers._group_actions[0]
+    lines = ["The steps of the gate-level flow, in order; `faultgrade run --gate` does them all.",
+             ""]
+    lines += [f"  faultgrade gate {a.dest:<10} {a.help}" for a in group._choices_actions]
+    lines += ["", "faultgrade gate STEP -h gives the options of a step."]
+    return "\n".join(lines)
+
+
 def main(argv=None) -> int:
     ap = _parser()
     args = ap.parse_args(argv)
+    if args.cmd is None:
+        print(_OVERVIEW)
+        return 0
+    if args.cmd == "gate" and args.gate_cmd is None:
+        print(_steps(ap._subparsers._group_actions[0].choices["gate"]))
+        return 0
     if args.cmd == "tools":
         from . import tools
         return tools.main()
