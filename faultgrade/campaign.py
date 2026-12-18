@@ -63,9 +63,12 @@ def reads_program(cfg: Config) -> Path | None:
     return None
 
 
-def how_to_give(command: str = "faultgrade run") -> str:
-    return (f"usage: {command} <program>\n"
-            f"   or: programs = [\"<program>\"] in [campaign] of faultgrade.toml")
+def need_program(cfg: Config, program: Path | None, usage: str) -> None:
+    """Stop with the command to give, if the testbench reads a program and has
+    none. `usage` is that command, with [program] for the program."""
+    if program is None and (where := reads_program(cfg)):
+        ui.failed()
+        raise RuntimeError(f"no program given, and {ui.shown(where)} needs one:\n\n    {usage}")
 
 
 def _said(out: str, err: str | None) -> str:
@@ -124,7 +127,10 @@ def _run(cmd: list[str], timeout: float) -> tuple[str, str | None]:
         return "", f"cannot run {cmd[0]}: {e.strerror}"
 
 
-def golden_run(cfg: Config, program: Path | None, out_dir: Path) -> Golden:
+def golden_run(cfg: Config, program: Path | None, out_dir: Path,
+               usage: str = "faultgrade run [program]") -> Golden:
+    """`usage` is the command with a program, for the error if the testbench
+    needs one and was given none."""
     obs = out_dir / "golden.obs"
     out, err = _run([str(sim_binary(cfg, GOLDEN)), *program_args(program), "--quiet",
                      "--obs-out", str(obs)], cfg.wall_timeout)
@@ -135,8 +141,8 @@ def golden_run(cfg: Config, program: Path | None, out_dir: Path) -> Golden:
         if program:
             raise RuntimeError(f"{program.name} does not pass on the simulator without "
                                f"faults.\n{_said(out, err)}")
-        raise RuntimeError(f"the testbench does not pass without a program.\n"
-                           f"{how_to_give()}\n{_said(out, err)}")
+        raise RuntimeError(f"the testbench does not pass without a program. If it needs one:"
+                           f"\n\n    {usage}\n\n{_said(out, err)}")
     cycles = int(end["cycle"])
     reports = [(int(c), int(t)) for c, t in
                re.findall(r"^FG TEST cycle=(\d+) test=(\d+)", out, re.M)]
@@ -270,9 +276,14 @@ def run(cfg: Config, program: Path | None, name: str, jobs: int, only_chunks: li
 
     ui.begin(label(1, "Golden run"), indent)
     try:
-        golden = golden_run(cfg, program, out_dir)
+        if number:
+            usage = "faultgrade run" + (" --gate" if command.endswith("gate") else "")
+        else:
+            usage = f"{command} campaign"
+        need_program(cfg, program, f"{usage} [program]")
+        golden = golden_run(cfg, program, out_dir, f"{usage} [program]")
     except RuntimeError:
-        ui.end("FAILED")
+        ui.failed()
         raise
     ui.end(f"PASS in {golden.cycles} cycles; hang limit {golden.max_cycles} cycles")
     if golden.monitor:

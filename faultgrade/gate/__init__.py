@@ -64,6 +64,7 @@ def main(cfg: Config, args, programs) -> int:
         from . import check, sites
         force = sites.forcer(cfg, read_manifest(cfg))
         for program, name in programs(rtl, args)[0]:
+            campaign.need_program(rtl, program, "faultgrade gate campaign [program]")
             if not check.against_rtl(rtl, cfg, program):
                 return 1
             rc = campaign.run(cfg, program, name, args.jobs, args.group, args.limit,

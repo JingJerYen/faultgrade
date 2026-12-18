@@ -321,7 +321,9 @@ def run_gate(rtl: Config, cfg: Config, programs: list[tuple[Path, str]], jobs: i
         return 1
 
     ui.begin("5. Netlist against the RTL")
+    from .campaign import need_program
     for program, _ in programs:
+        need_program(rtl, program, "faultgrade run --gate [program]")
         with _logged(log, f"5. Netlist against the RTL on {program}"):
             same = check.against_rtl(rtl, cfg, program)
         if not same:

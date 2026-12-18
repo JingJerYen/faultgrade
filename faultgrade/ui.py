@@ -37,6 +37,12 @@ def end(outcome: str) -> None:
     _open = False
 
 
+def failed() -> None:
+    """End a label that is still waiting with FAILED."""
+    if _open:
+        end("FAILED")
+
+
 def close() -> None:
     """End a label that is still waiting, so that what comes next, an error
     say, starts on a line of its own."""
