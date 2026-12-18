@@ -13,6 +13,10 @@
 //   9000_00nn         test nn begins
 //   a000_0000 and a   the test ends; the next word is its signature
 //   f000_0000         all tests are done
+//
+// Any other word with its top bit set is a mistake in the program, and stops
+// the simulation. Nothing here raises a trap, so a run of the example ends
+// with a pass, a failure or a timeout, never with StatusTrap.
 
 module tb
   import faultgrade_pkg::*;
@@ -74,7 +78,8 @@ module tb
           faultgrade_result(signature_q ^ program_mem[pc_q + 1]);
           if (signature_q != program_mem[pc_q + 1]) faultgrade_status(StatusFail);
         end
-        default: faultgrade_status(StatusPass);
+        4'hf: faultgrade_status(StatusPass);
+        default: $fatal(1, "not a word of the testbench: %h", word);
       endcase
     end
   end
