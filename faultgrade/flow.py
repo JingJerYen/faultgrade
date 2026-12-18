@@ -174,9 +174,9 @@ def _simulators(cfg: Config, number: str, log: Path, jobs: int,
     if only_golden:
         ui.end(f"built in {took}" if built else "up to date")
     elif not built:
-        ui.end(f"1 golden, {len(done) - 1} fault simulators; up to date")
+        ui.end(f"1 golden, {_n(len(done) - 1, 'fault simulator')}; up to date")
     else:
-        ui.end(f"1 golden, {len(done) - 1} fault simulators; {len(built)} built in {took}")
+        ui.end(f"1 golden, {_n(len(done) - 1, 'fault simulator')}; {len(built)} built in {took}")
     return True
 
 
@@ -231,14 +231,14 @@ def run_rtl(cfg: Config, programs: list[tuple[Path, str]], jobs: int, fresh: boo
     if stamps.current(cfg, "faults", stamps.faults(cfg)) and \
             (cfg.faults_dir / "manifest.json").exists():
         manifest = read_manifest(cfg)
-        ui.step("1. Fault list", f"{_faults_count(manifest)} faults, {len(manifest)} groups; "
+        ui.step("1. Fault list", f"{_faults_count(manifest)} faults, {_n(len(manifest), 'group')}; "
                 f"up to date")
     else:
         ui.begin("1. Fault list")
         start = time.monotonic()
         with _logged(log, "1. Fault list"):
             manifest = list_faults(cfg)
-        ui.end(f"{_faults_count(manifest)} faults, {len(manifest)} groups; made in "
+        ui.end(f"{_faults_count(manifest)} faults, {_n(len(manifest), 'group')}; made in "
                f"{ui.duration(time.monotonic() - start)}")
 
     from . import waive
@@ -307,13 +307,13 @@ def run_gate(rtl: Config, cfg: Config, programs: list[tuple[Path, str]], jobs: i
     if stamps.current(cfg, "faults", stamps.gate_faults(cfg, netlist_dir(cfg))) and \
             (cfg.faults_dir / "manifest.json").exists():
         manifest = read_manifest(cfg)
-        ui.step("3. Fault list", f"{_faults_count(manifest)} faults, {len(manifest)} groups; "
+        ui.step("3. Fault list", f"{_faults_count(manifest)} faults, {_n(len(manifest), 'group')}; "
                 f"up to date")
     else:
         ui.begin("3. Fault list")
         with _logged(log, "3. Fault list"):
             manifest = list_gate_faults(cfg)
-        ui.end(f"{_faults_count(manifest)} faults, {len(manifest)} groups")
+        ui.end(f"{_faults_count(manifest)} faults, {_n(len(manifest), 'group')}")
 
     if not _simulators(cfg, "4. Simulators", log, jobs, sites.golden(cfg)):
         return 1
@@ -371,6 +371,10 @@ def list_gate_faults(cfg: Config) -> list[dict]:
     return chunks
 
 
+def _n(count: int, thing: str) -> str:
+    return f"{count} {thing}{'s' * (count != 1)}"
+
+
 def _which(program: Path | None, name: str) -> str:
     from .campaign import which
     return which(program, name)
@@ -403,7 +407,7 @@ def _sim_state(cfg: Config, golden: dict | None = None) -> tuple[str, bool]:
         return "not built", True
     total = 1 + len(build.read_manifest(cfg))
     if not old:
-        return f"current: 1 golden, {total - 1} fault simulators", False
+        return f"current: 1 golden, {_n(total - 1, 'fault simulator')}", False
     return f"NOT CURRENT: {len(old)} of {total} older than their sources", True
 
 
