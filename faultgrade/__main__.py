@@ -273,6 +273,11 @@ def main(argv=None) -> int:
         print(f"error: the Python package {e.name} is not there; `faultgrade tools` shows what "
               f"is missing", file=sys.stderr)
         return 1
+    except BrokenPipeError:
+        # The output went to a command that stopped reading it, such as head.
+        import os
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        return 1
 
 
 if __name__ == "__main__":

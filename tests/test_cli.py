@@ -53,3 +53,11 @@ def test_no_configuration(tmp_path):
     r = faultgrade(tmp_path, "status")
     assert r.returncode != 0 and "no configuration" in r.stderr
     assert "Traceback" not in r.stderr
+
+
+def test_the_configuration_named_is_the_one_shown(minimal):
+    other = minimal.parent / "other.toml"
+    other.write_text(minimal.read_text())
+    r = faultgrade(minimal.parent, "-c", "other.toml", "status")
+    assert r.stdout.splitlines()[0].endswith("other.toml"), r.stdout + r.stderr
+

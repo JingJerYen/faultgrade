@@ -110,6 +110,7 @@ class Config:
     gate_parts: tuple[Part, ...] = ()
     fmeda: Fmeda = field(default_factory=Fmeda)
     fault_list: Path | None = None   # the project's own list of the faults that count
+    path: Path | None = None         # the configuration file itself
 
     @cached_property
     def design(self) -> Sources:
@@ -178,6 +179,7 @@ def load(path: Path, build: Path | None = None, defines: list[str] | None = None
     if not design.get("files") and not design.get("flist"):
         raise RuntimeError(f"{path}: [design] has neither `files` nor `flist`")
     return Config(
+        path=path,
         root=root,
         build=Path(build or root / "build").resolve(),
         flist=file(design["flist"]) if "flist" in design else None,

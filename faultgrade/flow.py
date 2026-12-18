@@ -142,7 +142,7 @@ def _command_line() -> str:
 
 def _header(cfg: Config) -> None:
     print(f"faultgrade {__version__}: design {cfg.module}, instance {cfg.top}.{cfg.instance}, "
-          f"{ui.shown(cfg.root / 'faultgrade.toml')}")
+          f"{ui.shown(cfg.path or cfg.root / 'faultgrade.toml')}")
     print()
 
 
