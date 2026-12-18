@@ -81,8 +81,7 @@ def _parser():
 
     p = sub.add_parser("init", help="write a configuration and a testbench for a design")
     p.add_argument("files", type=Path, nargs="*", help="the source files of the design")
-    p.add_argument("--top", help="the module of the design (default: the one no other "
-                   "module contains)")
+    p.add_argument("--top", required=True, help="the module of the design")
     p.add_argument("-f", dest="flist", type=Path, help="a file list with the sources")
     p.add_argument("--clock", help="the clock input (default: found by its name)")
     p.add_argument("--reset", help="the reset input, or none (default: found by its name)")

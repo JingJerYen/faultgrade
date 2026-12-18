@@ -388,8 +388,8 @@ def main(args) -> int:
 
 
 def _which_top(src: sources.Sources, args) -> str:
-    """The module of the design: the one given, else the one no other module
-    contains. If that is not clear, the error says what to type."""
+    """The module given, if the design has it. If not, the error shows the
+    command with the module no other one contains."""
     comp = _elaborate(src, None, check=False)
     modules = sorted(d.name for d in comp.getDefinitions()
                      if str(getattr(d, "definitionKind", "Module")).endswith("Module"))
@@ -398,24 +398,15 @@ def _which_top(src: sources.Sources, args) -> str:
         return args.top
     if not modules:
         raise RuntimeError("there is no module in the files given")
-    if not args.top and len(tops) == 1:
-        return tops[0]
     given = " ".join([*(["-f", str(args.flist)] if args.flist else []),
                       *(str(f) for f in args.files)])
     pick = tops[0] if tops else modules[0]
     usage = f"\n\n    faultgrade init --top {pick} {given}"
-    if args.top:
-        found = (f"its top module is {pick}" if len(tops) == 1
-                 else f"modules that no other one contains: {', '.join(tops)}")
-        return _fail(f"there is no module {args.top} in the design; {found}. --top is the "
-                     f"module of the design, not of a testbench: init writes the "
-                     f"testbench.{usage}")
-    return _fail(f"which module is the design: {', '.join(tops)} are each inside no other "
-                 f"one.{usage}")
-
-
-def _fail(text: str) -> str:
-    raise RuntimeError(text)
+    found = (f"its top module is {pick}" if len(tops) == 1
+             else f"modules that no other one contains: {', '.join(tops)}")
+    raise RuntimeError(f"there is no module {args.top} in the design; {found}. --top is the "
+                       f"module of the design, not of a testbench: init writes the "
+                       f"testbench.{usage}")
 
 
 def _rel(path: Path, to: Path) -> str:
