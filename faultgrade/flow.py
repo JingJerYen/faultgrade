@@ -397,7 +397,7 @@ def _named(program: Path | None) -> str:
 # faultgrade status
 
 def _stamped(cfg: Config, step: str, inputs: str, output: Path) -> tuple[str, bool]:
-    """How a stamped step stands, and whether `run` would do it."""
+    """How a stamped step stands, and whether the whole flow would do it."""
     if not output.exists():
         return "not made", True
     if stamps.current(cfg, step, inputs):
@@ -461,7 +461,7 @@ def _campaigns(cfg: Config) -> list[tuple[str, Path | None]]:
     there = sorted(p.parent.name for p in campaign_dir(cfg, "x").parent.glob("*/results.db"))
     found += [(n, None) for n in there if n not in {n for n, _ in found}]
     if not found:
-        # What `run` does with no program.
+        # What the whole flow does with no program.
         from .campaign import NO_PROGRAM
         found = [(NO_PROGRAM, None)]
     return found

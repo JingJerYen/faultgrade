@@ -28,8 +28,8 @@ name = "control"
 prefix = ["u_dut."]
 
 [campaign]
-# What `faultgrade run` takes when it is given no program. selftest.py makes it;
-# the Makefile runs that first.
+# What `faultgrade rtl` and `faultgrade gate` take when given no program.
+# selftest.py makes it; the Makefile runs that first.
 programs = ["build/selftest.hex"]
 
 [gate]

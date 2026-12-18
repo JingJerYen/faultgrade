@@ -104,7 +104,7 @@ class Config:
     hang_factor: float
     monitor_window: tuple[float, float]
     wall_timeout: float
-    programs: tuple[Path, ...] = ()  # what `run` takes when it is given no program
+    programs: tuple[Path, ...] = ()  # what `rtl` and `gate` take given no program
     rewrites: tuple[Rewrite, ...] = ()
     gate_group_sites: int = 512  # fault sites per simulator of the gate-level flow
     gate_parts: tuple[Part, ...] = ()
