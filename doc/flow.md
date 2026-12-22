@@ -24,8 +24,8 @@ campaign on a gate netlist, where a fault site is a pin of a cell, is a flow
 of its own; see [gate.md](gate.md).
 
 Figures used as examples here are from
-[ibex-stl](https://github.com/JingJerYen/ibex-stl), the self-test library for
-the Ibex RISC-V core, with the core's configuration `small`.
+[ibex-stl](https://github.com/JingJerYen/ibex-stl), the software test library
+for the Ibex RISC-V core, with the core's configuration `small`.
 
 ## The fault list
 

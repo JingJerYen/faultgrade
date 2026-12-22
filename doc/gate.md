@@ -24,8 +24,8 @@ each step only if it has to, as in the RTL flow
 the netlist against is built first. `faultgrade/gate` is the code.
 
 Figures used as examples here are from
-[ibex-stl](https://github.com/JingJerYen/ibex-stl), the self-test library for
-the Ibex RISC-V core; its own
+[ibex-stl](https://github.com/JingJerYen/ibex-stl), the software test library
+for the Ibex RISC-V core; its own
 [doc/gate.md](https://github.com/JingJerYen/ibex-stl/blob/main/doc/gate.md) has
 the results.
 
