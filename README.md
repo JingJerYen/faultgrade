@@ -1,5 +1,7 @@
 # faultgrade
 
+**English** | [繁體中文](README.zh-TW.md)
+
 <img src="doc/img/logo.svg" alt="" width="96" align="right">
 
 Measures how many stuck-at faults a self-test detects. Every fault is injected
@@ -24,8 +26,8 @@ the testbench applies. What faultgrade needs from a project is
   ([doc/testbench.md](doc/testbench.md)), and
 - a configuration file ([doc/config.md](doc/config.md)).
 
-[ibex-stl](https://github.com/JingJerYen/ibex-stl), a self-test library for the
-Ibex RISC-V core, is measured with it.
+[ibex-stl](https://github.com/JingJerYen/ibex-stl), a software test library
+for the Ibex RISC-V core, is measured with it.
 
 ## What you need
 
