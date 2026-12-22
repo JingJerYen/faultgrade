@@ -95,6 +95,21 @@ def test_every_outcome(done):
     same_as_expected(outcomes(done[0]), "rtl_outcomes.csv")
 
 
+def test_names_after_the_campaign(done):
+    """Names given to the tests later change the report and nothing else."""
+    d, _ = done
+    toml = d / "faultgrade.toml"
+    before = toml.read_text()
+    write(d / "tests.csv", "id,name,group\n1,add,alu\n2,logic,alu\n3,mul,\n")
+    toml.write_text(before.replace("[campaign]\n", '[campaign]\ntests = "tests.csv"\n'))
+    try:
+        assert "Tests:        alu: 588   mul: 247\n" in run(d, "rtl", "report", "--csv", "named.csv")
+        assert {r["test"] for r in csv.DictReader(open(d / "named.csv"))} >= {"add", "logic", "mul"}
+        assert steps(run(d, "rtl"))["Fault runs"].startswith("all 880 faults have a result")
+    finally:
+        toml.write_text(before)
+
+
 def test_again_does_nothing(done):
     d, _ = done
     s = steps(run(d, "rtl"))

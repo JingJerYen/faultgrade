@@ -30,7 +30,7 @@ import csv
 from collections import Counter
 from pathlib import Path
 
-from . import db, waive
+from . import db, testnames, waive
 from .campaign import campaign_db
 from .config import Config
 from .partition import chunk_of, read_manifest
@@ -170,6 +170,7 @@ def report(cfg: Config, name: str, csv_out: Path | None,
            run_command: str = "faultgrade rtl") -> int:
     con = db.with_units(db.connect(campaign_db(cfg, name, run_command)), cfg.unit_of)
     prog = con.execute("SELECT golden_cycles, monitor_min, monitor_max FROM program").fetchone()
+    tests = testnames.read(cfg)
     # The analysis may have been run, or run again, after the campaign.
     db.load_waive(con, waive.read(cfg.faults_dir / "waive.csv"))
     units, per = _counts(cfg, con)
@@ -229,15 +230,16 @@ def report(cfg: Config, name: str, csv_out: Path | None,
     # Which test was running when a fault showed. A fault is counted under
     # the first test that catches it, since the program stops there. A fault
     # can also garble the number the program reports, or strike outside any
-    # test: those are under "other".
+    # test: those are under "other". Tests of one group are added up.
     known = [t for (t,) in con.execute("SELECT id FROM test ORDER BY id")]
     if known:
-        by_test: Counter = Counter({t: 0 for t in known})
+        shown = {t: tests[t].group if t in tests else t for t in known}
+        by_test: Counter = Counter({s: 0 for s in shown.values()})
         for test, n in con.execute(
                 "SELECT r.test, COUNT(*) FROM result r LEFT JOIN waive w "
                 "ON w.fault_id = r.fault_id WHERE w.reason IS NULL AND r.outcome IN "
                 "(?, ?, ?, ?) GROUP BY 1", tuple(db.DETECTED)):
-            by_test[test if test in known else "other"] += n
+            by_test[shown.get(test, "other")] += n
         print(_wrapped("Tests:", [f"{t}: {n}" for t, n in by_test.items()]))
 
     fixed = con.execute(
@@ -312,5 +314,6 @@ def report(cfg: Config, name: str, csv_out: Path | None,
                     "r.obs_first_diff, r.detail, r.monitor "
                     "FROM fault f LEFT JOIN result r ON r.fault_id = f.id "
                     "LEFT JOIN waive w ON w.fault_id = f.id ORDER BY f.id"):
-                w.writerow([*row[:5], where.get(row[0], ""), *row[5:]])
+                test = tests[row[10]].name if row[10] in tests else row[10]
+                w.writerow([*row[:5], where.get(row[0], ""), *row[5:10], test, *row[11:]])
     return 1 if incomplete or wrong else 0

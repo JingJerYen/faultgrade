@@ -301,6 +301,10 @@ which no test had been announced yet, or in which the fault changed the
 number on its way out. Most hangs are there: the core stopped working as soon
 as the fault was injected, and no test can take the credit.
 
+A test is shown by its number, unless [`tests`](config.md#names-for-the-tests) in
+the configuration gives it a name. Tests that belong together there are added up
+here; `--csv` has each by its own name.
+
 ```
 Status words: 961 read with one wrong bit: 486 FAIL, 475 TRAP
 ```

@@ -110,6 +110,7 @@ class Config:
     gate_parts: tuple[Part, ...] = ()
     fmeda: Fmeda = field(default_factory=Fmeda)
     fault_list: Path | None = None   # the project's own list of the faults that count
+    tests: Path | None = None        # what the numbers of the tests stand for
     path: Path | None = None         # the configuration file itself
 
     @cached_property
@@ -144,7 +145,7 @@ _FIELDS = {
                "verilator_flags", "rewrite"},
     "faults": {"exclude", "group_signals", "unit", "list"},
     "gate": {"group_sites", "part"},
-    "campaign": {"programs", "hang_factor", "wall_timeout", "monitor_window"},
+    "campaign": {"programs", "tests", "hang_factor", "wall_timeout", "monitor_window"},
     "fmeda": {"title", "source", "not_covered", "safe_if"},
 }
 
@@ -201,6 +202,7 @@ def load(path: Path, build: Path | None = None, defines: list[str] | None = None
         monitor_window=tuple(float(x) for x in campaign.get("monitor_window", [0.5, 1.5])),
         wall_timeout=float(campaign.get("wall_timeout", 120)),
         programs=tuple(file(p) for p in campaign.get("programs", [])),
+        tests=file(campaign["tests"]) if "tests" in campaign else None,
         gate_group_sites=int(gate.get("group_sites", 512)),
         gate_parts=tuple(Part(p["name"], p["function"], tuple(p["prefix"]))
                          for p in gate.get("part", [])),

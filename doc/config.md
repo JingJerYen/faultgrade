@@ -69,9 +69,33 @@ takes them from the configuration as it is, and no campaign is run again.
 | field | |
 | --- | --- |
 | `programs` | the programs `faultgrade rtl` and `faultgrade gate`, and their `campaign` and `report`, take when they are given none; paths of files the testbench gets as `+program=`. Optional, and faultgrade does not make them |
+| `tests` | a CSV file that says what the numbers of the program's tests stand for, see [below](#names-for-the-tests). Optional; without it the report has the numbers |
 | `hang_factor` | a run is stopped as hung after this many times the fault-free length and 1,000 cycles; default 2.0 |
 | `wall_timeout` | the limit for one run in seconds; default 120 |
 | `monitor_window` | two numbers, default `[0.5, 1.5]`: the [monitor](testbench.md#the-monitor)'s window is the first times the shortest, to the second times the longest time between two reports of the fault-free run |
+
+### Names for the tests
+
+The program reports a test by its number. `tests` names a file that gives the
+numbers names:
+
+```
+id,name,group
+512,alu_0,alu
+513,alu_1,alu
+768,mul,
+```
+
+| column | |
+| --- | --- |
+| `id` | the number the program reports, decimal or `0x...` |
+| `name` | what `--csv` of the report writes for it |
+| `group` | what the table by test of the report has it under: tests of one group are added up there. Optional, and the name if empty |
+
+Lines that start with `#` are left out. A number without a row stays a number.
+The file is read when a report is made, so it can be written after the campaign.
+If the program's numbers change, a report on an older campaign has the wrong
+names.
 
 ## `[fmeda]`
 
