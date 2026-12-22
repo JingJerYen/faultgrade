@@ -1,5 +1,7 @@
 # The gate-level flow
 
+**English** | [繁體中文](zh-TW/gate.md)
+
 The same campaign as the [RTL flow](flow.md), on a gate netlist of the design:
 the fault sites are the pins of the cells, not the signals of the RTL.
 

@@ -1,5 +1,7 @@
 # A fault list of your own
 
+**English** | [繁體中文](zh-TW/fault-list.md)
+
 By default every bit of every signal below `scope` is in the fault list,
 less those matching `exclude`. A list of your own says which faults count
 instead: the faults of one part of the design, those a safety analysis found

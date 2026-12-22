@@ -1,5 +1,7 @@
 # How Verilator forces a signal
 
+**English** | [繁體中文](zh-TW/forceable.md)
+
 The campaign injects a stuck-at fault by forcing one bit of one signal through
 VPI. Only the signals of one group are marked `forceable`; everything else in
 the model is left to Verilator's optimiser, which may merge it with whatever

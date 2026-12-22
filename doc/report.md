@@ -1,5 +1,7 @@
 # Reading the report
 
+**English** | [繁體中文](zh-TW/report.md)
+
 `faultgrade rtl report` prints what a campaign found. This page explains the
 tables, what each outcome says about the self-test, and how to dig further. It
 is written for a campaign on the RTL. `faultgrade gate report` prints the same

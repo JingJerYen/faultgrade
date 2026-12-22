@@ -1,5 +1,7 @@
 # The testbench
 
+**English** | [繁體中文](zh-TW/testbench.md)
+
 A testbench puts the design into a world it can run in, runs the self-test, and
 reports. Everything else is done by the main program every simulator has,
 `faultgrade/sim/driver.cpp`: clock and reset, the fault, the comparison with

@@ -1,5 +1,7 @@
 # The configuration
 
+**English** | [繁體中文](zh-TW/config.md)
+
 A project has one file, `faultgrade.toml`; `-c` names another. Paths in it are
 relative to the file. `${NAME}` in a path or text is the value of an environment
 variable, and an error if there is none. A field that is not listed here is an

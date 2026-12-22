@@ -1,5 +1,7 @@
 # The RTL flow
 
+**English** | [繁體中文](zh-TW/flow.md)
+
 How a campaign is put together: the fault list, the simulators, the runs, and
 the analysis that takes out faults without effect. What the project brings
 along is in [testbench.md](testbench.md), how to read the result in

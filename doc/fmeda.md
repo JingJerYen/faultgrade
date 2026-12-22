@@ -1,5 +1,7 @@
 # The FMEDA workbook
 
+**English** | [繁體中文](zh-TW/fmeda.md)
+
 `faultgrade gate fmeda` turns the results of a gate-level campaign into a
 spreadsheet for a failure-mode analysis (FMEDA) after ISO 26262-5. The measured
 numbers are in it. Whoever integrates the design adds the failure rates and the
