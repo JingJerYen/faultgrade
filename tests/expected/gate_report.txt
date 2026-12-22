@@ -12,7 +12,6 @@ control         1672       0    1672      1494   89.35     178         6
 total           6478      30    6448      5565   86.31     883        16
 
 Detected by:  signature 5436, hang 129
-Monitor:      detects the same 5565 faults
 Tests:        1: 2219   2: 1851   3: 1495
 Waived:       3 CONST0, 17 CONST1, 10 UNOBSERVABLE; all 30 passed silently, as the analysis says
 

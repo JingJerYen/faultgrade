@@ -18,10 +18,6 @@ around the design undetected.
 A fault without a result (not run, simulation error, could not be injected)
 counts as not detected, so that a campaign that went wrong in part can only
 understate the coverage. The report says so at the top and fails.
-
-The simulator judges every run a second time, as a monitor outside the design
-would that is sent every test's result (sim/driver.cpp). The report says in a
-line whether that monitor detects more than the program, and by which rules.
 """
 
 from __future__ import annotations
@@ -47,16 +43,6 @@ def _no_result(c: Counter) -> int:
 
 def _pct(n: int, d: int) -> str:
     return f"{100 * n / d:.2f}" if d else "-"
-
-
-# The monitor's rules, in the order the report lists them.
-_RULES = [
-    ("count", "the program reported a pass before every test had reported"),
-    ("value", "a test's result was not 0, and the program passed all the same"),
-    ("order", "a test out of turn, twice, or one too many"),
-    ("early", "a report sooner than the window allows"),
-    ("late", "a report, or the pass, later than the window allows"),
-]
 
 
 def _counts(cfg: Config, con) -> tuple[list[str], dict[str, Counter]]:
@@ -100,35 +86,6 @@ _HOW = [(db.DETECTED_SIGNATURE, "signature"), (db.DETECTED_TRAP, "trap"),
         (db.DETECTED_HANG, "hang"), (db.ABNORMAL_END, "abnormal end")]
 
 
-def _monitor(con, window: tuple[int, int], detected: int) -> list[str]:
-    """The second judgement of every run, by the monitor outside the design, in
-    a line; more if it does not agree with the program."""
-    only: Counter = Counter()   # rule -> faults the monitor detects and the program does not
-    lost = 0
-    for outcome, verdict, n in con.execute(
-            "SELECT r.outcome, r.monitor, COUNT(*) FROM fault f "
-            "JOIN result r ON r.fault_id = f.id LEFT JOIN waive w ON w.fault_id = f.id "
-            "WHERE w.reason IS NULL GROUP BY 1, 2"):
-        program = outcome in db.DETECTED
-        monitor = verdict is not None and verdict != "pass"
-        lost += n * (program and not monitor)
-        if monitor and not program:
-            only[verdict] += n
-    if not only:
-        lines = [f"detects the same {detected} faults"]
-    else:
-        more = sum(only.values())
-        why = ", ".join(f"{n} {r}" for r, n in
-                        sorted(only.items(), key=lambda x: [r for r, _ in _RULES].index(x[0])
-                               if x[0] in [r for r, _ in _RULES] else 99))
-        lines = [f"detects {more} more: {why}"]
-        lines += [f"  {r}: {text}" for r, text in _RULES if only[r]]
-        lines.append(f"  window: {window[0]} to {window[1]} cycles from one report to the next")
-    if lost:
-        lines.append(f"ERROR: {lost} faults are detected by the program and not by the monitor")
-    return lines
-
-
 def summary(cfg: Config, name: str) -> list[str]:
     """Coverage in a few lines, for the end of `faultgrade rtl`."""
     con = db.with_units(db.connect(campaign_db(cfg, name)), cfg.unit_of)
@@ -169,7 +126,7 @@ def _wrapped(label: str, items: list[str], width: int = 80) -> str:
 def report(cfg: Config, name: str, csv_out: Path | None,
            run_command: str = "faultgrade rtl") -> int:
     con = db.with_units(db.connect(campaign_db(cfg, name, run_command)), cfg.unit_of)
-    prog = con.execute("SELECT golden_cycles, monitor_min, monitor_max FROM program").fetchone()
+    prog = con.execute("SELECT golden_cycles FROM program").fetchone()
     tests = testnames.read(cfg)
     # The analysis may have been run, or run again, after the campaign.
     db.load_waive(con, waive.read(cfg.faults_dir / "waive.csv"))
@@ -221,11 +178,6 @@ def report(cfg: Config, name: str, csv_out: Path | None,
 
     how = [f"{text} {total[o]}" for o, text in _HOW if total[o]]
     print(f"{'Detected by:':<14}{', '.join(how) or 'nothing'}")
-    if prog[1] is not None:
-        mon = _monitor(con, prog[1:], total["detected"])
-        print(f"{'Monitor:':<14}{mon[0]}")
-        for extra in mon[1:]:
-            print(" " * 14 + extra)
 
     # Which test was running when a fault showed. A fault is counted under
     # the first test that catches it, since the program stops there. A fault
@@ -307,11 +259,11 @@ def report(cfg: Config, name: str, csv_out: Path | None,
             w = csv.writer(f)
             w.writerow(["signal", "bit", "sa", "unit", "module", "group", "waived", "outcome",
                         "end_result", "end_cycle", "value", "test", "obs_differs",
-                        "obs_first_diff", "detail", "monitor"])
+                        "obs_first_diff", "detail"])
             for row in con.execute(
                     "SELECT f.signal, f.bit, f.sa, unit_of(f.signal), f.module, w.reason, r.outcome, "
                     "r.end_result, r.end_cycle, r.value, r.test, r.obs_differs, "
-                    "r.obs_first_diff, r.detail, r.monitor "
+                    "r.obs_first_diff, r.detail "
                     "FROM fault f LEFT JOIN result r ON r.fault_id = f.id "
                     "LEFT JOIN waive w ON w.fault_id = f.id ORDER BY f.id"):
                 test = tests[row[10]].name if row[10] in tests else row[10]

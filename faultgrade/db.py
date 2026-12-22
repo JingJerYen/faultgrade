@@ -28,8 +28,6 @@ CREATE TABLE IF NOT EXISTS program (
     golden_signature TEXT,
     golden_obs_hash TEXT NOT NULL,
     max_cycles      INTEGER NOT NULL,
-    monitor_min     INTEGER,    -- the window of the monitor that judged the runs
-    monitor_max     INTEGER,    -- as well; NULL if the program reports no tests
     inputs          TEXT        -- digest of what the simulators were built from
 );
 CREATE TABLE IF NOT EXISTS test (
@@ -54,8 +52,7 @@ CREATE TABLE IF NOT EXISTS result (
     obs_differs     INTEGER,    -- did the design's outputs ever differ from the golden run
     obs_first_diff  INTEGER,    -- first cycle they did
     inject_cycle    INTEGER,
-    detail          TEXT,
-    monitor         TEXT        -- the monitor's verdict: pass, or the rule that was broken
+    detail          TEXT
 );
 CREATE TABLE IF NOT EXISTS waive (
     fault_id    INTEGER PRIMARY KEY REFERENCES fault(id),
@@ -91,7 +88,7 @@ def load_waive(con: sqlite3.Connection, rows: list[tuple[str, int, int, str]]) -
 
 # Raised whenever the tables change, so that a database made by an older
 # version of the flow is refused instead of misread.
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 
 def connect(path: Path) -> sqlite3.Connection:

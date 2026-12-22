@@ -197,8 +197,7 @@ wired as above.
 `faultgrade gate campaign` is the campaign of the RTL flow
 ([flow.md](flow.md#a-campaign)): the fault-free run on the netlist as it is,
 the fault-free run on every group's simulator, which has to match it, then
-one run per fault. It is interrupted and continued in the same way, and every
-run is judged by the program and by the monitor.
+one run per fault. It is interrupted and continued in the same way.
 
 ## The report
 
@@ -257,7 +256,7 @@ With the campaign of ibex-stl on Ibex `small`, 113,240 faults:
   that reads it; an input of an AND gate stuck at 0 and its output stuck at 0,
   and the like for the other gates. There are 16,113 such groups of two or
   more faults. In every one, all runs ended in the same cycle with the same
-  result, signature and monitor verdict.
+  result and signature.
 - **Waived faults.** All 5,281 passed with no output of the core differing.
 - **Against the RTL flow.** The output pin of a flop stuck is the fault on the
   register's bit in the RTL. 3,810 such faults have a counterpart there, and

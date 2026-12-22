@@ -57,11 +57,11 @@ def campaign(minimal):
     """A campaign of five faults, each detected in another test; 999 is a
     number the program never reports without a fault, and 1024 has no name."""
     con = db.connect(minimal.parent / "build/campaign/p/results.db")
-    con.execute("INSERT INTO program VALUES ('p', '', 100, '0', '0', 200, 1, 50, '')")
+    con.execute("INSERT INTO program VALUES ('p', '', 100, '0', '0', 200, '')")
     con.executemany("INSERT INTO test VALUES (?)", [(512,), (513,), (768,), (1024,)])
     for i, test in enumerate([512, 513, 768, 1024, 999], 1):
         con.execute("INSERT INTO fault VALUES (?, 'u_dut.a', ?, 0, 'm', 'a')", (i, i))
-        con.execute("INSERT INTO result (fault_id, outcome, test, monitor) VALUES (?, ?, ?, 'value')",
+        con.execute("INSERT INTO result (fault_id, outcome, test) VALUES (?, ?, ?)",
                     (i, db.DETECTED_SIGNATURE, test))
     con.commit()
     con.close()

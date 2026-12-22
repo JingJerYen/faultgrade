@@ -15,10 +15,6 @@ Three steps, each resting on the one before:
 
 Results go to a database as they come in, so a campaign that is interrupted
 picks up where it stopped when the same command is run again.
-
-Every run is judged twice: by the program, which is the outcome, and by the
-simulator's model of a monitor outside the design (sim/driver.cpp), which is told
-what the fault-free run reported and when.
 """
 
 from __future__ import annotations
@@ -112,9 +108,6 @@ class Golden:
     obs_file: Path
     max_cycles: int
     tests: list[int]    # the tests it reported on, in order
-    monitor: list[str]  # the simulator's options for the monitor; none without tests
-    monitor_min: int | None = None
-    monitor_max: int | None = None
 
 
 def _run(cmd: list[str], timeout: float) -> tuple[str, str | None]:
@@ -146,35 +139,21 @@ def golden_run(cfg: Config, program: Path | None, out_dir: Path,
         raise RuntimeError(f"the testbench does not pass without a program. If it needs one:"
                            f"\n\n    {usage}\n\n{_said(out, err)}")
     cycles = int(end["cycle"])
-    reports = [(int(c), int(t)) for c, t in
-               re.findall(r"^FG TEST cycle=(\d+) test=(\d+)", out, re.M)]
-    tests = [t for _, t in reports]
-    golden = Golden(cycles=cycles, value=end.get("value"), obs_hash=end["obs_hash"],
-                    obs_file=obs, max_cycles=int(cycles * cfg.hang_factor) + 1000, tests=tests,
-                    monitor=[])
-    if reports:
-        # The monitor's window, from how far apart the reports of this run are:
-        # the first counts from reset.
-        at = [0] + [c for c, _ in reports]
-        gaps = [b - a for a, b in zip(at, at[1:])]
-        golden.monitor_min = int(min(gaps) * cfg.monitor_window[0])
-        golden.monitor_max = int(max(gaps) * cfg.monitor_window[1])
-        golden.monitor = ["--monitor-tests", ",".join(map(str, tests)), "--monitor-min",
-                          str(golden.monitor_min), "--monitor-max", str(golden.monitor_max)]
-    return golden
+    tests = [int(t) for t in re.findall(r"^FG TEST cycle=\d+ test=(\d+)", out, re.M)]
+    return Golden(cycles=cycles, value=end.get("value"), obs_hash=end["obs_hash"], obs_file=obs,
+                  max_cycles=int(cycles * cfg.hang_factor) + 1000, tests=tests)
 
 
 def good_run(cfg: Config, chunk: str, program: Path | None,
              golden: Golden) -> tuple[bool, str]:
     out, err = _run([str(sim_binary(cfg, chunk)), *program_args(program), "--quiet", "--obs-ref",
-                     str(golden.obs_file), "--max-cycles", str(golden.max_cycles),
-                     *golden.monitor], cfg.wall_timeout)
+                     str(golden.obs_file), "--max-cycles", str(golden.max_cycles)],
+                    cfg.wall_timeout)
     end = parse_line(out, "END")
     if err or not end:
         return False, err or "no result"
     same = (end.get("result") == "PASS" and int(end["cycle"]) == golden.cycles
-            and end.get("value") == golden.value and end.get("obs") == "same"
-            and end.get("monitor", "pass") == "pass")
+            and end.get("value") == golden.value and end.get("obs") == "same")
     return same, "" if same else f"differs from the run without a fault: {end}"
 
 
@@ -200,7 +179,6 @@ def classify(out: str, err: str | None) -> dict:
         "inject_cycle": int(inject["cycle"]),
         # The status word as written, when the simulator read it as something else.
         "detail": f"status={end['status']}" if "status" in end else None,
-        "monitor": end.get("monitor"),
     }
     row["outcome"] = {
         "FAIL": db.DETECTED_SIGNATURE,
@@ -223,7 +201,7 @@ def _fault_run(cfg: Config, program: Path | None, golden: Golden, fault: tuple,
     out, err = _run([str(sim_binary(cfg, chunk)), *program_args(program), "--quiet", "--obs-ref",
                      str(golden.obs_file), "--max-cycles", str(golden.max_cycles),
                      "--inject-signal", signal, "--inject-bit", str(bit), "--inject-type",
-                     str(value), *golden.monitor], cfg.wall_timeout)
+                     str(value)], cfg.wall_timeout)
     return fault_id, classify(out, err)
 
 
@@ -245,7 +223,7 @@ def _load_faults(con, manifest: list[dict], keep: set | None = None) -> bool:
 
 
 _RESULT_COLS = ["outcome", "end_result", "end_cycle", "value", "test", "obs_differs",
-                "obs_first_diff", "inject_cycle", "detail", "monitor"]
+                "obs_first_diff", "inject_cycle", "detail"]
 
 
 def run(cfg: Config, program: Path | None, name: str, jobs: int, only_chunks: list[str] | None,
@@ -290,10 +268,6 @@ def run(cfg: Config, program: Path | None, name: str, jobs: int, only_chunks: li
         ui.failed()
         raise
     ui.end(f"PASS in {golden.cycles} cycles; hang limit {golden.max_cycles} cycles")
-    if golden.monitor:
-        ui.note(f"monitor: {len(golden.tests)} test{'s' * (len(golden.tests) != 1)}, "
-                f"{golden.monitor_min} to "
-                f"{golden.monitor_max} cycles apart", sub)
 
     # Without a program there is nothing to tell builds apart by.
     sha = hashlib.sha256(program.read_bytes()).hexdigest() if program else ""
@@ -315,9 +289,9 @@ def run(cfg: Config, program: Path | None, name: str, jobs: int, only_chunks: li
         con.close()
         raise RuntimeError(f"{ui.shown(out_dir / 'results.db')} holds results got with {stale}. "
                            f"Pass --fresh to discard them, or another --name.")
-    con.execute("INSERT OR REPLACE INTO program VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    con.execute("INSERT OR REPLACE INTO program VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (name, sha, golden.cycles, golden.value, golden.obs_hash, golden.max_cycles,
-                 golden.monitor_min, golden.monitor_max, inputs))
+                 inputs))
     con.execute("DELETE FROM test")
     con.executemany("INSERT OR IGNORE INTO test VALUES (?)", [(t,) for t in golden.tests])
     from .faultlist import chosen
@@ -330,9 +304,9 @@ def run(cfg: Config, program: Path | None, name: str, jobs: int, only_chunks: li
         _discard(out_dir)
         ui.note("the earlier results belong to another fault list; they are discarded", sub)
         con = db.connect(out_dir / "results.db")
-        con.execute("INSERT INTO program VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        con.execute("INSERT INTO program VALUES (?, ?, ?, ?, ?, ?, ?)",
                     (name, sha, golden.cycles, golden.value, golden.obs_hash,
-                     golden.max_cycles, golden.monitor_min, golden.monitor_max, inputs))
+                     golden.max_cycles, inputs))
         con.executemany("INSERT OR IGNORE INTO test VALUES (?)", [(t,) for t in golden.tests])
         _load_faults(con, manifest, chosen(cfg))
     waived = db.load_waive(con, waive.read(cfg.faults_dir / "waive.csv"))

@@ -4,7 +4,7 @@
 """Coverage of one gate-level campaign.
 
 First the report of the RTL flow, which reads the same database: coverage by
-unit, how the faults were detected, the monitor's judgement, the tests.
+unit, how the faults were detected, the tests.
 
 Then the table only a netlist can give: one row per instance of the RTL
 hierarchy, with how many cells it is made of and how many of its faults are
@@ -29,8 +29,7 @@ from ..campaign import campaign_db
 from ..config import Config
 
 _COLS = ["instance", "module", "cells", "flops", "cells_pct", "faults", "waived", "detected",
-         "coverage_pct", "coverage_without_waived_pct", "monitor_detected",
-         "monitor_coverage_pct"]
+         "coverage_pct", "coverage_without_waived_pct"]
 
 
 def blocks(cfg: Config, con) -> list[dict]:
@@ -49,8 +48,8 @@ def blocks(cfg: Config, con) -> list[dict]:
                 flops[r["instance"]] += r["type"].startswith(("$_DFF", "$_SDFF", "$_ALDFF",
                                                              "$_DLATCH"))
     count: dict[str, Counter] = {}
-    for path, outcome, verdict, reason in con.execute(
-            "SELECT f.signal, r.outcome, r.monitor, w.reason FROM fault f "
+    for path, outcome, reason in con.execute(
+            "SELECT f.signal, r.outcome, w.reason FROM fault f "
             "LEFT JOIN result r ON r.fault_id = f.id LEFT JOIN waive w ON w.fault_id = f.id"):
         # u_dut.<instance>.<cell>.<pin>; a cell's name may itself hold dots,
         # so the instance is the longest one that the path starts with.
@@ -63,7 +62,6 @@ def blocks(cfg: Config, con) -> list[dict]:
         hit = outcome in db.DETECTED
         c["detected"] += hit
         c["detected_kept"] += hit and reason is None
-        c["monitor"] += verdict is not None and verdict != "pass"
         c[outcome] += 1
     total_cells = sum(cells.values())
     rows = []
@@ -77,8 +75,6 @@ def blocks(cfg: Config, con) -> list[dict]:
             "detected_kept": c["detected_kept"],
             "coverage_pct": 100 * c["detected"] / c["faults"] if c["faults"] else 0.0,
             "coverage_without_waived_pct": 100 * c["detected_kept"] / kept if kept else 0.0,
-            "monitor_detected": c["monitor"],
-            "monitor_coverage_pct": 100 * c["monitor"] / c["faults"] if c["faults"] else 0.0,
             "outcomes": {o: c[o] for o in db.OUTCOMES},
         })
     return rows

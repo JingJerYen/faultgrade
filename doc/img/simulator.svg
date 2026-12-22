@@ -19,8 +19,7 @@ text{font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif}
 <text class="ts" x="80" y="206" text-anchor="start" dominant-baseline="central" fill="#3C3489">Force one bit (VPI)</text>
 <text class="ts" x="80" y="236" text-anchor="start" dominant-baseline="central" fill="#3C3489">Read it back</text>
 <text class="ts" x="80" y="266" text-anchor="start" dominant-baseline="central" fill="#3C3489">Compare obs_o</text>
-<text class="ts" x="80" y="296" text-anchor="start" dominant-baseline="central" fill="#3C3489">Monitor model</text>
-<text class="ts" x="80" y="326" text-anchor="start" dominant-baseline="central" fill="#3C3489">Print FG lines</text>
+<text class="ts" x="80" y="296" text-anchor="start" dominant-baseline="central" fill="#3C3489">Print FG lines</text>
 <rect x="380" y="90" width="240" height="280" rx="12" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1"/>
 <text class="th" x="500" y="114" text-anchor="middle" dominant-baseline="central" fill="#085041">Testbench</text>
 <text class="ts" x="500" y="134" text-anchor="middle" dominant-baseline="central" fill="#0F6E56">written for the project</text>

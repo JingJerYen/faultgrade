@@ -70,16 +70,12 @@ and stores the result.
 
 1. **The fault-free run.** The program is run on `golden`. It has to pass. Its
    length sets the cycle limit for the faulty runs, `hang_factor` times as
-   long, and the hashes of its outputs are kept as the reference. The tests it
-   reports, in their order, are what the monitor expects of every other run,
-   and the monitor's window is `monitor_window` applied to the
-   shortest and the longest time between two of its reports: half the
-   shortest to one and a half times the longest.
+   long, and the hashes of its outputs are kept as the reference.
 2. **A check of every simulator.** Each group's simulator runs the program
    without a fault and must behave exactly like `golden`: same result, same
-   length, same outputs in every cycle, and a pass from the monitor. One that
-   does not is not used: its faults get no result, the campaign fails, and the
-   report counts them as not detected.
+   length, same outputs in every cycle. One that does not is not used: its
+   faults get no result, the campaign fails, and the report counts them as not
+   detected.
 3. **One run per fault**, on the simulator of its group. The fault is forced
    through VPI and read back to make sure it took.
 

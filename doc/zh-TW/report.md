@@ -26,9 +26,9 @@ sqlite3 -header -column build/campaign/stl/results.db
 | 資料表 | 內容 |
 | --- | --- |
 | `fault` | 每個 fault 一列：`signal`、`bit`、`sa`（0 或 1）、`module`；它的 unit 來自設定檔 |
-| `result` | fault 的結果：`outcome`、`end_result`、`end_cycle`、`value`、`test`、`obs_differs`、`obs_first_diff`、`detail`，以及 monitor 的判定 `monitor` |
+| `result` | fault 的結果：`outcome`、`end_result`、`end_cycle`、`value`、`test`、`obs_differs`、`obs_first_diff` 與 `detail` |
 | `waive` | 分析判定沒有影響的 fault，附 `reason` |
-| `program` | 無 fault 的執行：長度、cycle 上限、monitor 的時間窗 |
+| `program` | 無 fault 的執行：長度與 cycle 上限 |
 
 ## 涵蓋率
 
@@ -153,38 +153,6 @@ GROUP BY outcome;
 
 第一欄中唯一不同的就是回報本身：fault 在影響到其他地方之前就被抓到。最後一欄中，核心輸出錯誤已超過 1,000 cycles。對 `sig` 而言，這主要是因為 signature 只在測試結束時比較一次。
 
-## 由 monitor 判定
-
-以上都是由程式判定的結果。模擬器會再判定一次，方式如同位於核心外部、會收到每個測試結果的 monitor：規則見 [testbench.md](testbench.md#monitor)。報告會用一行說明它對相同執行的判定：
-
-```
-Monitor:      detects 65 more: 22 count, 33 value, 7 early, 3 late
-                count: the program reported a pass before every test had reported
-                value: a test's result was not 0, and the program passed all the same
-                early: a report sooner than the window allows
-                late: a report, or the pass, later than the window allows
-                window: 282 to 91098 cycles from one report to the next
-```
-
-若它沒有比程式多偵測到任何 fault，則顯示 `detects the same 28915 faults`。程式的通過是 monitor 要求的條件之一，因此程式偵測到的它都會偵測到；若程式偵測到而它卻放行，報告就會指出這是錯誤。
-
-只有 monitor 偵測到的，是那些同時破壞了測試與判定的 fault。它們屬於 `observed` fault：核心的輸出不同，但程式回報通過。
-
-- **count**：程式在第一個測試之後、甚至之前就離開迴圈，在 162,066 cycles 的執行中大約 3,080 cycles 時就回報通過。
-- **value**：回報了 0 以外的結果，程式卻仍通過。一種情況是結果的比較與測試一起出錯：ALU 運算的某個 bit stuck 時，九個測試全都回報失敗，程式卻仍回報通過。另一種情況是不再有任何跳躍，程式直接穿過各個呼叫與比較，在開始後約一百個 cycles 到達回報通過的地方。
-- **early**：回報集中出現，九個都在約兩百個 cycles 內，或第一個回報來得太早。
-- **late**：每個結果都正確，但執行時間比正常多出超過一半。
-
-`result.monitor` 有每個 fault 的判定：
-
-```sql
-SELECT monitor, COUNT(*) FROM result GROUP BY 1 ORDER BY 2 DESC;
-```
-
-`nopass` 是沒有違反規則、但也沒有出現通過的執行：程式回報了 trap，或什麼都沒回報。
-
-需要注意的是時間窗：時間窗比 campaign 寬的 monitor，抓到的 `early` 與 `late` fault 會比較少。
-
 ## 表格下方的各行
 
 ```
@@ -259,6 +227,5 @@ FG END cycle=3084 result=FAIL test=1 value=0xa24fcfec obs_hash=... obs=differs o
 
 - 它們針對的是 RTL signal，而不是 netlist 的 gate。gate-level flow 對同一個程式有自己的數字，而且較高；兩者不同的原因見 [gate.md](gate.md#該採用哪個數字)。
 - `trap` 取決於記憶體配置，`hang` 與 `abnormal` 取決於核心外部的 watchdog。只有 `sig` 完全來自自我測試。
-- monitor 的數字來自本身沒有 fault 的模型，並使用 campaign 給它的時間窗。
 - 算作偵測到的 fault，可能在很久以前就已經看得見，見上文。
 - waive fault 的分析是保守的，因此 silent fault 中仍有一些其實沒有影響。

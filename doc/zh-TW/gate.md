@@ -113,7 +113,7 @@ RTL flow 的分析（[flow.md](flow.md#沒有影響的-fault)）本來就在 gat
 
 ## 執行 campaign
 
-`faultgrade gate campaign` 就是 RTL flow 的 campaign（[flow.md](flow.md#執行-campaign)）：先在原樣的 netlist 上做無 fault 的執行，再在每個 group 的模擬器上做無 fault 的執行且必須相符，然後每個 fault 執行一次。中斷與繼續的方式相同，每次執行也都由程式與 monitor 分別判定。
+`faultgrade gate campaign` 就是 RTL flow 的 campaign（[flow.md](flow.md#執行-campaign)）：先在原樣的 netlist 上做無 fault 的執行，再在每個 group 的模擬器上做無 fault 的執行且必須相符，然後每個 fault 執行一次。中斷與繼續的方式相同。
 
 ## 報告
 
@@ -149,7 +149,7 @@ RTL flow 給出低得多的數字時，兩者也不矛盾。RTL 的 fault list �
 
 - **netlist 與 RTL 比對**，每次 campaign 前都做，如上所述。
 - **每個 group 與原樣的 netlist 比對。** 若模擬器在無 fault 時有任何 cycle 不同，就不會使用。實際上沒有這種情況：讓接腳 stuck 的向量在沒有 force 時不會改變任何東西。
-- **等價的 fault。** 有些 fault 單從 netlist 的結構就能知道行為必定相同：cell 的輸出與唯一讀取它的 cell 的輸入；AND gate 的輸入 stuck at 0 與輸出 stuck at 0，其他 gate 也有類似情況。兩個以上 fault 構成的這種群組共有 16,113 個。每個群組中的所有執行都在同一個 cycle 結束，結果、signature 與 monitor 的判定也都相同。
+- **等價的 fault。** 有些 fault 單從 netlist 的結構就能知道行為必定相同：cell 的輸出與唯一讀取它的 cell 的輸入；AND gate 的輸入 stuck at 0 與輸出 stuck at 0，其他 gate 也有類似情況。兩個以上 fault 構成的這種群組共有 16,113 個。每個群組中的所有執行都在同一個 cycle 結束，結果與 signature 也都相同。
 - **已 waive 的 fault。** 全部 5,281 個都通過，且核心的輸出都沒有不同。
 - **與 RTL flow 比對。** flip-flop 輸出接腳 stuck，就相當於 RTL 中該暫存器 bit 的 fault。這類 fault 有 3,810 個在 RTL 中有對應，除了 32 個以外，兩邊的執行不是相同，就是差異已有解釋；細節見 ibex-stl 的 [doc/zh-TW/gate.md](https://github.com/JingJerYen/ibex-stl/blob/main/doc/zh-TW/gate.md#兩種-flow-的對照)。
 

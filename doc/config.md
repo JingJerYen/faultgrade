@@ -74,7 +74,6 @@ takes them from the configuration as it is, and no campaign is run again.
 | `tests` | a CSV file that says what the numbers of the program's tests stand for, see [below](#names-for-the-tests). Optional; without it the report has the numbers |
 | `hang_factor` | a run is stopped as hung after this many times the fault-free length and 1,000 cycles; default 2.0 |
 | `wall_timeout` | the limit for one run in seconds; default 120 |
-| `monitor_window` | two numbers, default `[0.5, 1.5]`: the [monitor](testbench.md#the-monitor)'s window is the first times the shortest, to the second times the longest time between two reports of the fault-free run |
 
 ### Names for the tests
 

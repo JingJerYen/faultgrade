@@ -140,7 +140,7 @@ def simulator():
     f.text(160, 114, "driver.cpp", "th", "middle", PURPLE[2])
     f.text(160, 134, "the same for every project", "ts", "middle", PURPLE[3])
     for i, s in enumerate(["Clock and reset", "Force one bit (VPI)", "Read it back",
-                           "Compare obs_o", "Monitor model", "Print FG lines"]):
+                           "Compare obs_o", "Print FG lines"]):
         f.text(80, 176 + 30 * i, s, "ts", fill=PURPLE[2])
     f.region(380, 90, 240, 280, TEAL)
     f.text(500, 114, "Testbench", "th", "middle", TEAL[2])
@@ -229,12 +229,12 @@ def campaign():
     nx, nw = 390, 260
     steps = [
         (40, "1. Fault-free run", "golden simulator, must pass",
-         ["keeps the cycle limit, obs_o", "of every cycle, the tests' order"]),
+         ["keeps the cycle limit and, as the", "reference, obs_o of every cycle"]),
         (130, "2. Check every simulator", "no fault: must match golden",
          ["one that differs is not used:", "its faults get no result"]),
         (220, "3. One run per fault", "on the simulator of its group",
          ["force through VPI, read back,", "run to the end or the limit"]),
-        (310, "4. Classify", "program's and monitor's verdict",
+        (310, "4. Classify", "by how the run ended",
          ["FAIL, TRAP, TIMEOUT: detected", "PASS: undetected"]),
     ]
     for y, t, s, note in steps:

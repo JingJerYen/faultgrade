@@ -102,7 +102,6 @@ class Config:
     group_signals: int
     units: tuple[Unit, ...]
     hang_factor: float
-    monitor_window: tuple[float, float]
     wall_timeout: float
     programs: tuple[Path, ...] = ()  # what `rtl` and `gate` take given no program
     rewrites: tuple[Rewrite, ...] = ()
@@ -145,7 +144,7 @@ _FIELDS = {
                "verilator_flags", "rewrite"},
     "faults": {"exclude", "group_signals", "unit", "list"},
     "gate": {"group_sites", "part"},
-    "campaign": {"programs", "tests", "hang_factor", "wall_timeout", "monitor_window"},
+    "campaign": {"programs", "tests", "hang_factor", "wall_timeout"},
     "fmeda": {"title", "source", "not_covered", "safe_if"},
 }
 
@@ -199,7 +198,6 @@ def load(path: Path, build: Path | None = None, defines: list[str] | None = None
         group_signals=int(faults.get("group_signals", 50)),
         units=tuple(Unit(u["name"], tuple(u["prefix"])) for u in faults.get("unit", [])),
         hang_factor=float(campaign.get("hang_factor", 2.0)),
-        monitor_window=tuple(float(x) for x in campaign.get("monitor_window", [0.5, 1.5])),
         wall_timeout=float(campaign.get("wall_timeout", 120)),
         programs=tuple(file(p) for p in campaign.get("programs", [])),
         tests=file(campaign["tests"]) if "tests" in campaign else None,

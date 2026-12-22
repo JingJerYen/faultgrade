@@ -95,8 +95,7 @@ fault goes in one cycle after `StatusInject`, and the cycle of a pass or a
 failure is the last one of the run.
 
 A run needs `StatusInject` and one of the others. The tests and their results
-are optional; without them there is no table by test, and no
-[monitor](#the-monitor).
+are optional; without them there is no table by test.
 
 The statuses are ASCII words, any two of which differ in at least 8 bits. When
 the design is a processor that runs its own self-test, the word comes from the
@@ -135,7 +134,7 @@ FG INJECT cycle=5 signal=u_dut.u_calc.u_mul.count_q bit=2 sa=1
 FG TEST cycle=38 test=1 value=0x00000000
 FG TEST cycle=140 test=2 value=0x00000000
 FG TEST cycle=193 test=3 value=0x01008006
-FG END cycle=194 result=FAIL test=3 value=0xfac2f27d monitor=value obs_hash=0xa882696e7ca1c371 obs=differs obs_first_diff=155
+FG END cycle=194 result=FAIL test=3 value=0xfac2f27d obs_hash=0xa882696e7ca1c371 obs=differs obs_first_diff=155
 ```
 
 `result` is `PASS`, `FAIL`, `TRAP`, `TIMEOUT` (the cycle limit was reached),
@@ -144,37 +143,3 @@ FG END cycle=194 result=FAIL test=3 value=0xfac2f27d monitor=value obs_hash=0xa8
 The same run, cycle by cycle:
 
 ![The run above on a time line](img/run.svg)
-
-## The monitor
-
-`result` is what the self-test says. Where that is software on the design
-itself, a fault that breaks a test can break the comparison of its result as
-well, or send the program past the tests to the place where it reports a pass.
-
-A system can leave the judgement to something the fault does not reach: a
-watchdog or monitor that is sent every result and checks it. The simulator has
-a model of one. It asks nothing of the testbench: it watches the reports that
-are made anyway, and takes for a pass only this:
-
-- every test of its list reports once, in the order of the list;
-- every result is 0;
-- a report comes no sooner than its lower bound and no later than its upper
-  bound after the one before, or after reset for the first;
-- then a pass is reported, no later than the upper bound after the last
-  result.
-
-The run itself is not changed and ends as the self-test has it end. The
-monitor's verdict is one more field of the `END` line:
-
-| `monitor=` | |
-| --- | --- |
-| `pass` | all of the above |
-| `value` | a result that was not 0 |
-| `order` | a test out of turn, twice, or one too many |
-| `count` | a pass before every test had reported |
-| `early`, `late` | a report, or the pass, outside the window |
-| `nopass` | no rule broken, but no pass either: a failure or a trap was reported, or nothing |
-
-The list and the window are options of the simulator (`--monitor-tests`,
-`--monitor-min`, `--monitor-max`). A campaign sets them from the fault-free
-run, see [flow.md](flow.md#a-campaign).

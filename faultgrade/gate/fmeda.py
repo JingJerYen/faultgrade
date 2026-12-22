@@ -69,13 +69,12 @@ def _measure(cfg: Config, con) -> list[dict]:
         row.update((name, out[o]) for name, o in _MECHANISMS)
         row["not_detected"] = out[db.UNDETECTED_OBSERVED] + out[db.UNDETECTED_SILENT]
         row["no_result"] = r["faults"] - row["not_detected"] - r["detected"]
-        row["monitor_detected"] = r["monitor_detected"]
         rows.append(row)
     return rows
 
 
 _COUNTS = ["cells", "flops", "faults", "waived", "signature", "trap", "hang", "abnormal",
-           "not_detected", "no_result", "monitor_detected"]
+           "not_detected", "no_result"]
 
 
 def _by_part(cfg: Config, rows: list[dict]) -> list[dict]:
@@ -359,7 +358,7 @@ _INPUTS = [
     ]),
     ("For the latent-fault metric", [
         ("lfm", "All mechanisms are listed", "", "The sheet Other hardware has the hardware of "
-         "every safety mechanism (watchdog, monitor, lockstep core, ...). A mechanism's own "
+         "every safety mechanism (watchdog, lockstep core, ...). A mechanism's own "
          "faults are a large part of the latent ones, so without them there is no LFM.", "no",
          _YESNO),
     ]),
@@ -602,7 +601,7 @@ def _other(b: _Book):
             ("λ multiple-point", 11, "calc", FIT), ("of it latent", 11, "calc", FIT)]
     ws = b.sheet("Other hardware", [c[1] for c in cols])
     b.title(ws, "Other hardware of the safety goal",
-            "First the safety mechanisms: watchdog, monitor, a second core. A fault of a mechanism "
+            "First the safety mechanisms: watchdog, a second core. A fault of a mechanism "
             "does no harm on its own, so its column F is 100 %. Then any other element. "
             "Empty rows do not count.")
     for (text, *_), c in zip(cols, "ABCDEFGHIJKLM"):

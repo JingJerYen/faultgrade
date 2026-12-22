@@ -1,4 +1,4 @@
-part,cells,flops,faults,waived,signature,trap,hang,abnormal,not_detected,no_result,monitor_detected,cells_pct,waived_pct,detected,coverage_pct,coverage_without_waived_pct
-ALU,419,0,2588,30,2133,0,0,0,455,0,2133,45.05,1.16,2133,82.42,83.39
-multiplier,217,55,1578,0,1266,0,104,0,208,0,1370,23.33,0.00,1370,86.82,86.82
-"registers, control",294,82,2312,0,2037,0,25,0,250,0,2062,31.61,0.00,2062,89.19,89.19
+part,cells,flops,faults,waived,signature,trap,hang,abnormal,not_detected,no_result,cells_pct,waived_pct,detected,coverage_pct,coverage_without_waived_pct
+ALU,419,0,2588,30,2133,0,0,0,455,0,45.05,1.16,2133,82.42,83.39
+multiplier,217,55,1578,0,1266,0,104,0,208,0,23.33,0.00,1370,86.82,86.82
+"registers, control",294,82,2312,0,2037,0,25,0,250,0,31.61,0.00,2062,89.19,89.19

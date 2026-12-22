@@ -67,7 +67,6 @@ Verilator、Yosys 與 pyslang 讀取相同的原始檔。因此 file list 由 fa
 | `tests` | 說明程式中各測試編號代表什麼的 CSV 檔，見[下方](#測試名稱)。選用；沒有時報告會顯示編號 |
 | `hang_factor` | 執行時間超過無 fault 時的這個倍數再加 1,000 cycles，就視為 hang 而停止；預設 2.0 |
 | `wall_timeout` | 一次執行的時間上限（秒）；預設 120 |
-| `monitor_window` | 兩個數字，預設 `[0.5, 1.5]`：[monitor](testbench.md#monitor) 的時間窗，下限是無 fault 執行中兩次回報之間最短時間乘上第一個數字，上限是最長時間乘上第二個數字 |
 
 ### 測試名稱
 

@@ -12,7 +12,6 @@ control          402       364   90.55      38         4
 total            880       835   94.89      45         4
 
 Detected by:  signature 807, hang 28
-Monitor:      detects the same 835 faults
 Tests:        1: 507   2: 81   3: 247
 Waived:       none; `faultgrade rtl waive` finds the faults without effect
 

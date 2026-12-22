@@ -50,9 +50,6 @@ struct Options {
     uint64_t max_cycles = 10'000'000;
     std::string obs_out;  // write the per-cycle output hash here
     std::string obs_ref;  // compare the per-cycle output hash against this
-    std::vector<uint32_t> monitor_tests;  // the tests a monitor expects, in order
-    uint64_t monitor_min = 0;
-    uint64_t monitor_max = 0;
     bool quiet = false;
     bool help = false;
 };
@@ -70,10 +67,6 @@ struct Options {
         "  --max-cycles N         give up after this many cycles (default 10000000)\n"
         "  --obs-out FILE         record the design's outputs, one hash per cycle\n"
         "  --obs-ref FILE         compare the design's outputs against a recording\n"
-        "  --monitor-tests A,B,.. judge the run as a monitor outside the design would:\n"
-        "                         these tests must be reported, in this order\n"
-        "  --monitor-min N        ... each no sooner than N cycles after the one before\n"
-        "  --monitor-max N        ... and no later than N cycles after it (0: no bound)\n"
         "  --quiet                do not print the program's character output\n",
         rc ? stderr : stdout);
     std::exit(rc);
@@ -111,20 +104,6 @@ Options parse(int argc, char** argv) {
         else if (a == "--max-cycles") o.max_cycles = uint64_t(need_int(i, argc, argv));
         else if (a == "--obs-out") o.obs_out = need_value(i, argc, argv);
         else if (a == "--obs-ref") o.obs_ref = need_value(i, argc, argv);
-        else if (a == "--monitor-tests") {
-            const char* text = need_value(i, argc, argv);
-            char* end = nullptr;
-            while (*text) {
-                o.monitor_tests.push_back(uint32_t(std::strtoul(text, &end, 0)));
-                if (end == text || (*end != ',' && *end != '\0')) {
-                    std::fprintf(stderr, "error: --monitor-tests expects numbers and commas\n");
-                    usage(2);
-                }
-                text = *end ? end + 1 : end;
-            }
-        }
-        else if (a == "--monitor-min") o.monitor_min = uint64_t(need_int(i, argc, argv));
-        else if (a == "--monitor-max") o.monitor_max = uint64_t(need_int(i, argc, argv));
         else if (a == "--quiet") o.quiet = true;
         else if (a == "-h" || a == "--help") o.help = true;
         else if (a[0] != '+') {
@@ -148,63 +127,6 @@ struct Run {
     bool have_status = false;
     uint32_t test_id = 0;
 } g_run;
-
-// A monitor outside the design, as a model.
-//
-// Where the design is a processor that runs its own self-test, the program
-// that says whether the tests passed runs on the hardware that has the fault,
-// and the fault can break its judgement along with the test. A system can
-// leave the judgement to something the fault does not reach: a watchdog or
-// monitor that is sent every result and checks it. This is that monitor. It
-// sees what any such block would see, the reports, and it takes for a pass
-// only this:
-//
-//   - every test of the list reports once, in the order of the list;
-//   - every result is 0;
-//   - a report comes no sooner than `min_cycles` and no later than
-//     `max_cycles` after the one before, or after reset for the first;
-//   - then a pass is reported, no later than `max_cycles` after the
-//     last result.
-//
-// It changes nothing about the run, which ends as the self-test has it end.
-// Its verdict is one more field of the END line: `pass`, the first rule that
-// was broken, or `nopass` if none was but no pass came either.
-struct Monitor {
-    std::vector<uint32_t> tests;  // empty: there is no monitor
-    uint64_t min_cycles = 0;
-    uint64_t max_cycles = 0;  // 0: no upper bound
-
-    size_t count = 0;             // reports accepted
-    uint64_t last = 0;            // cycle of the last one
-    const char* alarm = nullptr;  // the first rule broken
-    bool pass = false;
-
-    bool late(uint64_t cycle) const { return max_cycles && cycle - last > max_cycles; }
-    void raise(const char* rule) {
-        if (!alarm) alarm = rule;
-    }
-    // Test `id` returned `value`.
-    void report(uint64_t cycle, uint32_t id, uint32_t value) {
-        if (late(cycle)) raise("late");
-        else if (value != 0) raise("value");
-        else if (pass || count >= tests.size() || id != tests[count]) raise("order");
-        else if (cycle - last < min_cycles) raise("early");
-        else {
-            ++count;
-            last = cycle;
-        }
-    }
-    // The self-test reported a pass.
-    void passed(uint64_t cycle) {
-        if (late(cycle)) raise("late");
-        else if (count != tests.size()) raise("count");
-        else pass = true;
-    }
-    const char* verdict(uint64_t cycle) {
-        if (!pass && late(cycle)) raise("late");
-        return alarm ? alarm : pass ? "pass" : "nopass";
-    }
-} g_monitor;
 
 // FNV-1a over the bytes of one value.
 inline void mix(uint64_t& h, uint64_t v, int bytes) {
@@ -372,7 +294,6 @@ extern "C" void faultgrade_status(unsigned int word) {
     g_run.status_raw = word;
     g_run.have_status = true;
     g_run.stop = true;
-    if (status == kPass) g_monitor.passed(g_run.cycle);
 }
 
 extern "C" void faultgrade_test(unsigned int id) { g_run.test_id = id; }
@@ -380,7 +301,6 @@ extern "C" void faultgrade_test(unsigned int id) { g_run.test_id = id; }
 extern "C" void faultgrade_result(unsigned int value) {
     std::printf("FG TEST cycle=%" PRIu64 " test=%u value=0x%08x\n", g_run.cycle, g_run.test_id,
                 value);
-    g_monitor.report(g_run.cycle, g_run.test_id, value);
 }
 
 extern "C" void faultgrade_value(unsigned int value) {
@@ -398,9 +318,6 @@ int main(int argc, char** argv) {
     const Options opt = parse(argc, argv);
     if (opt.help) usage(0);
     g_run.quiet = opt.quiet;
-    g_monitor.tests = opt.monitor_tests;
-    g_monitor.min_cycles = opt.monitor_min;
-    g_monitor.max_cycles = opt.monitor_max;
 
     const std::unique_ptr<VerilatedContext> ctx{new VerilatedContext};
     // The model has one thread. Left alone, the context starts one more for
@@ -534,7 +451,6 @@ int main(int argc, char** argv) {
     // The last test that was reported on: the one that failed, if it stopped there.
     if (g_run.test_id != 0) std::printf(" test=%u", g_run.test_id);
     if (g_run.have_value) std::printf(" value=0x%08x", g_run.value);
-    if (!g_monitor.tests.empty()) std::printf(" monitor=%s", g_monitor.verdict(g_run.cycle));
     std::printf(" obs_hash=0x%016" PRIx64, obs_hash);
     if (!ref.empty()) {
         if (diverged_at >= 0) std::printf(" obs=differs obs_first_diff=%" PRId64, diverged_at);

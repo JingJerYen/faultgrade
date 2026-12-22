@@ -42,8 +42,8 @@
 
 ![campaign 的流程](../img/campaign.svg)
 
-1. **無 fault 的執行。** 程式在 `golden` 上執行，必須通過。它的長度決定有 fault 時的 cycle 上限，即 `hang_factor` 倍；它的輸出雜湊值則保留作為參考。它依序回報的測試，就是 monitor 對其他每次執行的預期；monitor 的時間窗，則是把 `monitor_window` 套用在它兩次回報之間的最短與最長時間上：從最短時間的一半，到最長時間的一倍半。
-2. **檢查每個模擬器。** 每個 group 的模擬器會在沒有 fault 的情況下執行程式，行為必須與 `golden` 完全相同：結果相同、長度相同、每個 cycle 的輸出相同，並且 monitor 判定通過。不符合的模擬器不會使用：它的 fault 不會有結果，campaign 會失敗，報告則把這些 fault 算作未偵測到。
+1. **無 fault 的執行。** 程式在 `golden` 上執行，必須通過。它的長度決定有 fault 時的 cycle 上限，即 `hang_factor` 倍；它的輸出雜湊值則保留作為參考。
+2. **檢查每個模擬器。** 每個 group 的模擬器會在沒有 fault 的情況下執行程式，行為必須與 `golden` 完全相同：結果相同、長度相同，且每個 cycle 的輸出相同。不符合的模擬器不會使用：它的 fault 不會有結果，campaign 會失敗，報告則把這些 fault 算作未偵測到。
 3. **每個 fault 執行一次**，使用它所屬 group 的模擬器。fault 透過 VPI force，並讀回以確認確實生效。
 
 結果一出來就會寫入資料庫。中斷的 campaign 會從停下的地方繼續；`--fresh` 則重新開始。資料庫會記錄這些結果是用什麼得到的：程式、fault list，以及編譯模擬器所用檔案的摘要。若其中之一在那之後改變，campaign 會拒絕繼續加入結果，並要求使用 `--fresh`；在 `faultgrade rtl` 之中，則會改為捨棄舊結果。fault 在哪個 group 模擬並不會記錄：執行時才會查詢，因此可以重新切分清單而不遺失任何結果。`--group` 與 `--limit` 可以限制只執行某些 group，或每個 group 只執行一定數量的 fault，方便快速查看。
